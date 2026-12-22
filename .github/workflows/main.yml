@@ -1,34 +1,50 @@
 name: continuous-integration
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   desktop:
     strategy:
       fail-fast: false
       matrix:
         include:
-        - { name: linux-x86_64, runner: ubuntu-22.04 }
-        - { name: linux-arm64, runner: ubuntu-22.04-arm }
-        - { name: windows-x86_64, runner: windows-2022, args: -A x64 }
-        - { name: macos-universal, runner: macos-15, args: "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0" }
+        # Packages work on systems that are at least as new as the one they are
+        # built on, so the container has an old version of Ubuntu.
+        - name: linux-x86_64
+          runner: ubuntu-24.04
+          container: ubuntu:22.04
+        - name: linux-arm64
+          runner: ubuntu-24.04-arm
+          container: ubuntu:22.04
+        - name: windows-x86_64
+          runner: windows-2025
+          args: -A x64
+        - name: macos-universal
+          runner: macos-15
+          args: "'-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0"
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
+    env:
+      ALSOFT_DRIVERS: "null"
+      PACKAGE: fervor-${{ matrix.name }}
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - name: Install dependencies
       if: runner.os == 'Linux'
       run: |
-        sudo apt-get update
-        sudo apt-get install --assume-yes build-essential cmake pkg-config \
-          libasound2-dev libpulse-dev libpipewire-0.3-dev libjack-dev libsndio-dev \
-          libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
-          libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev \
-          libdrm-dev libgbm-dev libgl1-mesa-dev libgles2-mesa-dev libegl1-mesa-dev \
-          libdbus-1-dev libudev-dev libibus-1.0-dev liburing-dev \
-          mesa-vulkan-drivers libvulkan1 xvfb
+        .github/install-linux.sh
+        python3 -m pip install 'cmake>=3.25,<4'
     - name: Configure
       run: cmake -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.args }}
     - name: Build
@@ -36,53 +52,55 @@ jobs:
     - name: Test with OpenGL
       if: runner.os == 'Linux'
       env:
-        ALSOFT_DRIVERS: "null"
         FERVOR_TEST_RENDERER: opengl
       run: xvfb-run -a -s "-screen 0 1280x800x24" ctest --test-dir build --output-on-failure
     - name: Test with OpenGL ES
       if: runner.os == 'Linux'
       env:
-        ALSOFT_DRIVERS: "null"
         FERVOR_TEST_RENDERER: opengl
         FERVOR_GRAPHICS_USE_OPENGLES: 1
       run: xvfb-run -a -s "-screen 0 1280x800x24" ctest --test-dir build --output-on-failure
-    # The hosted Windows and macOS machines have no suitable GPU, so only the
-    # modules that work without one are tested.
     - name: Test without graphics
       if: runner.os != 'Linux'
       env:
-        ALSOFT_DRIVERS: "null"
         FERVOR_TEST_HEADLESS: 1
       run: ctest --test-dir build -C Release --output-on-failure -R "^(core|math|data|filesystem|image|sound|thread|physics)$"
+    # The virtual GPU of the runner is not a supported configuration, so failures
+    # do not fail the job.
+    - name: Test with Metal
+      if: runner.os == 'macOS'
+      continue-on-error: true
+      env:
+        FERVOR_TEST_RENDERER: metal
+      run: ctest --test-dir build --output-on-failure
     - name: Install
-      run: cmake --install build --config Release --prefix fervor-${{ matrix.name }}
+      run: cmake --install build --config Release --prefix "$PACKAGE"
+    - name: Check architectures
+      if: runner.os == 'macOS'
+      run: lipo "$PACKAGE"/lib/*.dylib -verify_arch arm64 x86_64
     - name: Build the examples with the package
       run: |
-        cmake -S examples -B build-examples -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/fervor-${{ matrix.name }}" ${{ matrix.args }}
+        cmake -S examples -B build-examples -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/$PACKAGE" ${{ matrix.args }}
         cmake --build build-examples --config Release
     - name: Package
-      run: tar -czf fervor-${{ matrix.name }}.tar.gz fervor-${{ matrix.name }}
-    - uses: actions/upload-artifact@v4
+      run: tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
+    - uses: actions/upload-artifact@v7
       with:
         name: fervor-${{ matrix.name }}
         path: fervor-${{ matrix.name }}.tar.gz
 
-  debug:
+  sanitizer:
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - name: Install dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install --assume-yes build-essential cmake pkg-config \
-          libasound2-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
-          libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
-          libgl1-mesa-dev libegl1-mesa-dev libudev-dev xvfb
+      run: .github/install-linux.sh
     - name: Build
       run: |
-        cmake -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS=-fsanitize=address -DCMAKE_CXX_FLAGS=-fsanitize=address
+        cmake -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=address -O1" -DCMAKE_CXX_FLAGS="-fsanitize=address -O1"
         cmake --build build --parallel 4
-    - name: Test with AddressSanitizer
+    - name: Test
       env:
         ALSOFT_DRIVERS: "null"
         ASAN_OPTIONS: detect_leaks=0
@@ -98,11 +116,19 @@ jobs:
         - { name: web-threads, threads: "ON" }
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      EMSDK_VERSION: 4.0.22
+      PACKAGE: fervor-${{ matrix.name }}
     steps:
-    - uses: actions/checkout@v4
-    - uses: mymindstorm/setup-emsdk@v14
-      with:
-        version: 4.0.22
+    - uses: actions/checkout@v7
+    - name: Install Emscripten
+      run: |
+        git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+        "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+        "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+        echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+        echo "EM_CONFIG=$RUNNER_TEMP/emsdk/.emscripten" >> "$GITHUB_ENV"
     - name: Configure
       run: emcmake cmake -B build -DCMAKE_BUILD_TYPE=Release -DFERVOR_WEB_THREADS=${{ matrix.threads }}
     - name: Build
@@ -110,14 +136,14 @@ jobs:
     - name: Test
       run: python3 testing/web.py build/testing/fervor_tests
     - name: Install
-      run: cmake --install build --prefix fervor-${{ matrix.name }}
+      run: cmake --install build --prefix "$PACKAGE"
     - name: Build the examples with the package
       run: |
-        emcmake cmake -S examples -B build-examples -DCMAKE_BUILD_TYPE=Release -Dfervor_DIR="$PWD/fervor-${{ matrix.name }}/lib/cmake/fervor"
+        emcmake cmake -S examples -B build-examples -DCMAKE_BUILD_TYPE=Release -Dfervor_DIR="$PWD/$PACKAGE/lib/cmake/fervor"
         cmake --build build-examples
     - name: Package
-      run: tar -czf fervor-${{ matrix.name }}.tar.gz fervor-${{ matrix.name }}
-    - uses: actions/upload-artifact@v4
+      run: tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
+    - uses: actions/upload-artifact@v7
       with:
         name: fervor-${{ matrix.name }}
         path: fervor-${{ matrix.name }}.tar.gz

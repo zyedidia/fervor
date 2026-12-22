@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
+set(CMAKE_OSX_DEPLOYMENT_TARGET 12.0 CACHE STRING "Minimum version of macOS")
+
 project(fervor VERSION 0.1.0 LANGUAGES C CXX)
 
 if(APPLE)
@@ -50,12 +52,14 @@ include(cmake/FervorGame.cmake)
 file(GLOB_RECURSE LOVE_SOURCES CONFIGURE_DEPENDS src/common/*.cpp src/modules/*.cpp)
 if(APPLE)
 	file(GLOB LOVE_APPLE_SOURCES CONFIGURE_DEPENDS src/common/apple.mm src/modules/graphics/metal/*.mm)
-	list(APPEND LOVE_SOURCES ${LOVE_APPLE_SOURCES})
 	if(IOS)
-		list(APPEND LOVE_SOURCES src/common/ios.mm)
+		list(APPEND LOVE_APPLE_SOURCES src/common/ios.mm)
 	else()
-		list(APPEND LOVE_SOURCES src/common/macos.mm)
+		list(APPEND LOVE_APPLE_SOURCES src/common/macos.mm)
 	endif()
+	# The Objective-C code relies on automatic reference counting.
+	set_source_files_properties(${LOVE_APPLE_SOURCES} PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+	list(APPEND LOVE_SOURCES ${LOVE_APPLE_SOURCES})
 endif()
 if(APPLE OR EMSCRIPTEN)
 	list(FILTER LOVE_SOURCES EXCLUDE REGEX "/graphics/vulkan/")

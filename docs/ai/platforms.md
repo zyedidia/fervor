@@ -7,6 +7,9 @@
 | macOS | Metal, OpenGL | `libfervor.dylib`, `libopenal.dylib` |
 | Web | WebGL 2 | `libfervor.a` with its dependencies |
 
+The macOS build needs macOS 12, like LOVE. The Objective-C code of LOVE is
+compiled with automatic reference counting.
+
 OpenAL Soft is a separate shared library because of its LGPL license.
 
 `cmake --install` creates a package that games use with `find_package(fervor)`
@@ -37,3 +40,17 @@ must use a compatible Emscripten version, because the library is static.
 - `FERVOR_TEST_HEADLESS=1` runs without a window. Only the modules that do not
   need one can be tested this way.
 - `testing/web.py <directory>` runs the web build in headless Chromium.
+
+## CI
+
+`.github/workflows/main.yml` builds, tests and packages every platform, and
+uploads the packages as artifacts.
+
+- Linux is built in an Ubuntu 22.04 container, so that packages work on systems
+  with glibc 2.35 or newer.
+- Windows only tests the modules that do not need graphics, since the machines
+  have no GPU. macOS also runs all tests with Metal on a virtual GPU, but these
+  cannot fail the job.
+- The macOS package is a universal binary. OpenAL Soft is built without SIMD in
+  that case, because it checks for SSE and NEON once for both architectures.
+- The `sanitizer` job runs all tests in a debug build with AddressSanitizer.
