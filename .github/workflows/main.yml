@@ -97,11 +97,17 @@ jobs:
 
   sanitizer:
     runs-on: ubuntu-24.04
+    container: ubuntu:22.04
     timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
     steps:
     - uses: actions/checkout@v7
     - name: Install dependencies
-      run: testing/install-ubuntu.sh
+      run: |
+        testing/install-ubuntu.sh
+        python3 -m pip install 'cmake>=3.25,<4'
     - name: Build
       run: |
         cmake -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=address -O1" -DCMAKE_CXX_FLAGS="-fsanitize=address -O1"
