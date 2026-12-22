@@ -1,0 +1,10 @@
+@PACKAGE_INIT@
+
+set_property(GLOBAL PROPERTY FERVOR_WEB_THREADS @FERVOR_WEB_THREADS@)
+if(WIN32)
+	file(GLOB FERVOR_DLLS "@PACKAGE_CMAKE_INSTALL_BINDIR@/*.dll")
+	set_property(GLOBAL PROPERTY FERVOR_DLLS ${FERVOR_DLLS})
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/fervorTargets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/FervorGame.cmake")

@@ -23,11 +23,8 @@
 #include "Shape.h"
 #include "Contact.h"
 #include "Physics.h"
-#include "common/Reference.h"
-
-// Needed for World::getJoints. It should be moved to wrapper code...
-#include "wrap_Joint.h"
-#include "wrap_Shape.h"
+#include "Body.h"
+#include "Joint.h"
 
 namespace love
 {
@@ -38,134 +35,26 @@ namespace box2d
 
 love::Type World::type("World", &Object::type);
 
-World::ContactCallback::ContactCallback(World *world)
-	: ref(nullptr)
-	, L(nullptr)
-	, world(world)
+static Shape *getShape(b2Fixture *fixture)
 {
+	Shape *shape = (Shape *)(fixture->GetUserData().pointer);
+	if (!shape)
+		throw love::Exception("A Shape has escaped Memoizer!");
+	return shape;
 }
 
-World::ContactCallback::~ContactCallback()
-{
-	if (ref != nullptr)
-		delete ref;
-}
-
-void World::ContactCallback::process(b2Contact *contact, const b2ContactImpulse *impulse)
-{
-	// Process contacts.
-	if (ref != nullptr && L != nullptr)
-	{
-		ref->push(L);
-
-		// Push first shape.
-		{
-			Shape *a = (Shape *)(contact->GetFixtureA()->GetUserData().pointer);
-			if (a != nullptr)
-				luax_pushshape(L, a);
-			else
-				throw love::Exception("A Shape has escaped Memoizer!");
-		}
-
-		// Push second shape.
-		{
-			Shape *b = (Shape *)(contact->GetFixtureB()->GetUserData().pointer);
-			if (b != nullptr)
-				luax_pushshape(L, b);
-			else
-				throw love::Exception("A Shape has escaped Memoizer!");
-		}
-
-		Contact *cobj = (Contact *)world->findObject(contact);
-		if (!cobj)
-			cobj = new Contact(world, contact);
-		else
-			cobj->retain();
-
-		luax_pushtype(L, cobj);
-		cobj->release();
-
-		int args = 3;
-		if (impulse)
-		{
-			for (int c = 0; c < impulse->count; c++)
-			{
-				lua_pushnumber(L, Physics::scaleUp(impulse->normalImpulses[c]));
-				lua_pushnumber(L, Physics::scaleUp(impulse->tangentImpulses[c]));
-				args += 2;
-			}
-		}
-		lua_call(L, args, 0);
-	}
-
-}
-
-World::ContactFilter::ContactFilter()
-	: ref(nullptr)
-	, L(nullptr)
-{
-}
-
-World::ContactFilter::~ContactFilter()
-{
-	if (ref != nullptr)
-		delete ref;
-}
-
-bool World::ContactFilter::process(Shape *a, Shape *b)
-{
-	if (ref != nullptr && L != nullptr)
-	{
-		ref->push(L);
-		luax_pushshape(L, a);
-		luax_pushshape(L, b);
-		lua_call(L, 2, 1);
-		return luax_toboolean(L, -1);
-	}
-
-	return true;
-}
-
-World::QueryCallback::QueryCallback(lua_State *L, int idx)
-	: L(L)
-	, funcidx(idx)
-{
-	luaL_checktype(L, funcidx, LUA_TFUNCTION);
-	userargs = lua_gettop(L) - funcidx;
-}
-
-World::QueryCallback::~QueryCallback()
+World::QueryCallback::QueryCallback(const QueryFunction &function)
+	: function(function)
 {
 }
 
 bool World::QueryCallback::ReportFixture(b2Fixture *fixture)
 {
-	if (L != nullptr)
-	{
-		lua_pushvalue(L, funcidx);
-		Shape *f = (Shape *)(fixture->GetUserData().pointer);
-		if (!f)
-			throw love::Exception("A Shape has escaped Memoizer!");
-		luax_pushshape(L, f);
-		for (int i = 1; i <= userargs; i++)
-			lua_pushvalue(L, funcidx + i);
-		lua_call(L, 1 + userargs, 1);
-		bool cont = luax_toboolean(L, -1);
-		lua_pop(L, 1);
-		return cont;
-	}
-
-	return true;
+	return function(getShape(fixture));
 }
 
-World::CollectCallback::CollectCallback(uint16 categoryMask, lua_State *L)
+World::CollectCallback::CollectCallback(uint16 categoryMask)
 	: categoryMask(categoryMask)
-	, L(L)
-{
-	lua_newtable(L);
-}
-
-World::CollectCallback::~CollectCallback()
 {
 }
 
@@ -174,53 +63,18 @@ bool World::CollectCallback::ReportFixture(b2Fixture *f)
 	if (categoryMask != 0xFFFF && (categoryMask & f->GetFilterData().categoryBits) == 0)
 		return true;
 
-	Shape *shape = (Shape *)(f->GetUserData().pointer);
-	if (!shape)
-		throw love::Exception("A Shape has escaped Memoizer!");
-	luax_pushshape(L, shape);
-	lua_rawseti(L, -2, i);
-	i++;
+	shapes.push_back(getShape(f));
 	return true;
 }
 
-World::RayCastCallback::RayCastCallback(lua_State *L, int idx)
-	: L(L)
-	, funcidx(idx)
-{
-	luaL_checktype(L, funcidx, LUA_TFUNCTION);
-	userargs = lua_gettop(L) - funcidx;
-}
-
-World::RayCastCallback::~RayCastCallback()
+World::RayCastCallback::RayCastCallback(const RayCastFunction &function)
+	: function(function)
 {
 }
 
 float World::RayCastCallback::ReportFixture(b2Fixture *fixture, const b2Vec2 &point, const b2Vec2 &normal, float fraction)
 {
-	if (L != nullptr)
-	{
-		lua_pushvalue(L, funcidx);
-		Shape *f = (Shape *)(fixture->GetUserData().pointer);
-		if (!f)
-			throw love::Exception("A Shape has escaped Memoizer!");
-		luax_pushshape(L, f);
-		b2Vec2 scaledPoint = Physics::scaleUp(point);
-		lua_pushnumber(L, scaledPoint.x);
-		lua_pushnumber(L, scaledPoint.y);
-		lua_pushnumber(L, normal.x);
-		lua_pushnumber(L, normal.y);
-		lua_pushnumber(L, fraction);
-		for (int i = 1; i <= userargs; i++)
-			lua_pushvalue(L, funcidx + i);
-		lua_call(L, 6 + userargs, 1);
-		if (!lua_isnumber(L, -1))
-			luaL_error(L, "Raycast callback didn't return a number!");
-		float fraction = (float) lua_tonumber(L, -1);
-		lua_pop(L, 1);
-		return fraction;
-	}
-
-	return 0;
+	return function({getShape(fixture), Physics::scaleUp(point), normal, fraction});
 }
 
 World::RayCastOneCallback::RayCastOneCallback(uint16 categoryMask, bool any)
@@ -251,23 +105,103 @@ void World::SayGoodbye(b2Fixture *fixture)
 {
 	Shape *s = (Shape *)(fixture->GetUserData().pointer);
 	// Hint implicit destruction with true.
-	if (s) s->destroy(true);
+	if (s) s->destroyNow(true);
 }
 
 void World::SayGoodbye(b2Joint *joint)
 {
 	Joint *j = (Joint *)(joint->GetUserData().pointer);
 	// Hint implicit destruction with true.
-	if (j) j->destroyJoint(true);
+	if (j) j->destroyNow(true);
+}
+
+void World::perform(const std::function<void()> &operation, bool lock)
+{
+	// User code can release the last reference to this World. The discarded user
+	// data is destroyed before that reference.
+	StrongRef<World> self(this);
+	std::vector<std::any> discarded;
+	std::exception_ptr error;
+
+	activeOperations++;
+	lockingOperations += lock ? 1 : 0;
+	try
+	{
+		operation();
+	}
+	catch (...)
+	{
+		error = std::current_exception();
+	}
+	lockingOperations -= lock ? 1 : 0;
+
+	if (activeOperations == 1)
+	{
+		lockingOperations++;
+		try
+		{
+			processDestructions();
+		}
+		catch (...)
+		{
+			if (!error)
+				error = std::current_exception();
+		}
+		lockingOperations--;
+
+		std::exception_ptr fromCallback = std::exchange(callbackError, nullptr);
+		if (!error)
+			error = fromCallback;
+		discarded.swap(discardedUserData);
+	}
+	activeOperations--;
+
+	if (error)
+		std::rethrow_exception(error);
+}
+
+void World::processDestructions()
+{
+	// An error in Box2D interrupted a time step.
+	if (world != nullptr && world->IsLocked())
+		abandon();
+
+	// Destroying an object can call user code that destroys others.
+	while (!destructBodies.empty() || !destructShapes.empty() || !destructJoints.empty())
+	{
+		for (Body *b : std::exchange(destructBodies, {}))
+		{
+			if (b->body != nullptr) b->destroyNow();
+			// Release for reference in vector.
+			b->release();
+		}
+		for (Shape *s : std::exchange(destructShapes, {}))
+		{
+			if (s->isValid()) s->destroyNow();
+			// Release for reference in vector.
+			s->release();
+		}
+		for (Joint *j : std::exchange(destructJoints, {}))
+		{
+			if (j->isValid()) j->destroyNow();
+			// Release for reference in vector.
+			j->release();
+		}
+	}
+
+	if (destructWorld && world != nullptr)
+		destroyNow();
+}
+
+void World::discard(std::any &data)
+{
+	if (data.has_value())
+		discardedUserData.push_back(std::exchange(data, std::any()));
 }
 
 World::World()
 	: world(nullptr)
 	, destructWorld(false)
-	, begin(this)
-	, end(this)
-	, presolve(this)
-	, postsolve(this)
 {
 	world = new b2World(b2Vec2(0,0));
 	world->SetAllowSleeping(true);
@@ -282,10 +216,6 @@ World::World()
 World::World(b2Vec2 gravity, bool sleep)
 	: world(nullptr)
 	, destructWorld(false)
-	, begin(this)
-	, end(this)
-	, presolve(this)
-	, postsolve(this)
 {
 	world = new b2World(Physics::scaleDown(gravity));
 	world->SetAllowSleeping(sleep);
@@ -299,7 +229,13 @@ World::World(b2Vec2 gravity, bool sleep)
 
 World::~World()
 {
-	destroy();
+	if (world == nullptr)
+		return;
+
+	std::vector<std::any> discarded;
+	activeOperations++;
+	destroyNow();
+	discarded.swap(discardedUserData);
 }
 
 void World::update(float dt)
@@ -309,45 +245,27 @@ void World::update(float dt)
 
 void World::update(float dt, int velocityIterations, int positionIterations)
 {
-	world->Step(dt, velocityIterations, positionIterations);
+	if (isBusy())
+		throw love::Exception("The world cannot be updated by one of its callbacks.");
 
-	// Destroy all objects marked during the time step.
-	for (Body *b : destructBodies)
-	{
-		if (b->body != nullptr) b->destroy();
-		// Release for reference in vector.
-		b->release();
-	}
-	for (Shape *s : destructShapes)
-	{
-		if (s->isValid()) s->destroy();
-		// Release for reference in vector.
-		s->release();
-	}
-	for (Joint *j : destructJoints)
-	{
-		if (j->isValid()) j->destroyJoint();
-		// Release for reference in vector.
-		j->release();
-	}
-	destructBodies.clear();
-	destructShapes.clear();
-	destructJoints.clear();
-
-	if (destructWorld)
-		destroy();
+	perform([&]() { world->Step(dt, velocityIterations, positionIterations); });
 }
 
 void World::BeginContact(b2Contact *contact)
 {
-	begin.process(contact);
+	processContact(&Callbacks::begin, contact);
 }
 
 void World::EndContact(b2Contact *contact)
 {
-	end.process(contact);
+	processContact(&Callbacks::end, contact);
 
 	// Letting the Contact know that the b2Contact will be destroyed any second.
+	ContactDestroyed(contact);
+}
+
+void World::ContactDestroyed(b2Contact *contact)
+{
 	Contact *c = (Contact *)findObject(contact);
 	if (c != nullptr)
 		c->invalidate();
@@ -356,12 +274,24 @@ void World::EndContact(b2Contact *contact)
 void World::PreSolve(b2Contact *contact, const b2Manifold *oldManifold)
 {
 	B2_NOT_USED(oldManifold); // not sure what to do with this
-	presolve.process(contact);
+	processContact(&Callbacks::preSolve, contact);
 }
 
 void World::PostSolve(b2Contact *contact, const b2ContactImpulse *impulse)
 {
-	postsolve.process(contact, impulse);
+	std::shared_ptr<const Callbacks> current = callbacks;
+	if (!current || !current->postSolve || callbackError)
+		return;
+
+	try
+	{
+		StrongRef<Contact> c = getContact(contact);
+		current->postSolve(getShape(contact->GetFixtureA()), getShape(contact->GetFixtureB()), c, *impulse);
+	}
+	catch (...)
+	{
+		callbackError = std::current_exception();
+	}
 }
 
 bool World::ShouldCollide(b2Fixture *fixtureA, b2Fixture *fixtureB)
@@ -378,13 +308,22 @@ bool World::ShouldCollide(b2Fixture *fixtureA, b2Fixture *fixtureB)
 	if ((filterA.maskBits & filterB.categoryBits) == 0 || (filterA.categoryBits & filterB.maskBits) == 0)
 		return false;
 
-	// Shapes should be memoized, if we created them
-	Shape *a = (Shape *)(fixtureA->GetUserData().pointer);
-	Shape *b = (Shape *)(fixtureB->GetUserData().pointer);
-	if (!a || !b)
-		throw love::Exception("A Shape has escaped Memoizer!");
+	std::shared_ptr<const FilterFunction> current = filter;
+	if (!current)
+		return true;
 
-	return filter.process(a, b);
+	// The filter is also used after an error, because its result decides whether
+	// existing contacts are kept.
+	try
+	{
+		return (*current)(getShape(fixtureA), getShape(fixtureB));
+	}
+	catch (...)
+	{
+		if (!callbackError)
+			callbackError = std::current_exception();
+		return true;
+	}
 }
 
 bool World::isValid() const
@@ -392,89 +331,39 @@ bool World::isValid() const
 	return world != nullptr;
 }
 
-int World::setCallbacks(lua_State *L)
+void World::setCallbacks(const Callbacks &callbacks)
 {
-	int nargs = lua_gettop(L);
-
-	for (int i = 1; i <= 4; i++)
-	{
-		if (!lua_isnoneornil(L, i))
-			luaL_checktype(L, i, LUA_TFUNCTION);
-	}
-
-	delete begin.ref;
-	begin.ref = nullptr;
-
-	delete end.ref;
-	end.ref = nullptr;
-
-	delete presolve.ref;
-	presolve.ref = nullptr;
-
-	delete postsolve.ref;
-	postsolve.ref = nullptr;
-
-	if (nargs >= 1)
-	{
-		lua_pushvalue(L, 1);
-		begin.ref = luax_refif(L, LUA_TFUNCTION);
-		begin.L = L;
-	}
-
-	if (nargs >= 2)
-	{
-		lua_pushvalue(L, 2);
-		end.ref = luax_refif(L, LUA_TFUNCTION);
-		end.L = L;
-	}
-
-	if (nargs >= 3)
-	{
-		lua_pushvalue(L, 3);
-		presolve.ref = luax_refif(L, LUA_TFUNCTION);
-		presolve.L = L;
-	}
-
-	if (nargs >= 4)
-	{
-		lua_pushvalue(L, 4);
-		postsolve.ref = luax_refif(L, LUA_TFUNCTION);
-		postsolve.L = L;
-	}
-
-	return 0;
+	this->callbacks = std::make_shared<const Callbacks>(callbacks);
 }
 
-int World::getCallbacks(lua_State *L)
+void World::setContactFilter(const FilterFunction &filter)
 {
-	begin.ref ? begin.ref->push(L) : lua_pushnil(L);
-	end.ref ? end.ref->push(L) : lua_pushnil(L);
-	presolve.ref ? presolve.ref->push(L) : lua_pushnil(L);
-	postsolve.ref ? postsolve.ref->push(L) : lua_pushnil(L);
-	return 4;
+	this->filter = filter ? std::make_shared<const FilterFunction>(filter) : nullptr;
 }
 
-void World::setCallbacksL(lua_State *L)
+void World::processContact(ContactFunction Callbacks::*function, b2Contact *contact)
 {
-	begin.L = end.L = presolve.L = postsolve.L = filter.L = L;
+	std::shared_ptr<const Callbacks> current = callbacks;
+	if (!current || !((*current).*function) || callbackError)
+		return;
+
+	try
+	{
+		StrongRef<Contact> c = getContact(contact);
+		((*current).*function)(getShape(contact->GetFixtureA()), getShape(contact->GetFixtureB()), c);
+	}
+	catch (...)
+	{
+		callbackError = std::current_exception();
+	}
 }
 
-int World::setContactFilter(lua_State *L)
+StrongRef<Contact> World::getContact(b2Contact *contact)
 {
-	if (!lua_isnoneornil(L, 1))
-		luaL_checktype(L, 1, LUA_TFUNCTION);
-
-	if (filter.ref)
-		delete filter.ref;
-	filter.ref = luax_refif(L, LUA_TFUNCTION);
-	filter.L = L;
-	return 0;
-}
-
-int World::getContactFilter(lua_State *L)
-{
-	filter.ref ? filter.ref->push(L) : lua_pushnil(L);
-	return 1;
+	Contact *c = (Contact *)findObject(contact);
+	if (c)
+		return StrongRef<Contact>(c);
+	return StrongRef<Contact>(new Contact(this, contact), Acquire::NORETAIN);
 }
 
 void World::setGravity(float x, float y)
@@ -482,12 +371,9 @@ void World::setGravity(float x, float y)
 	world->SetGravity(Physics::scaleDown(b2Vec2(x, y)));
 }
 
-int World::getGravity(lua_State *L)
+b2Vec2 World::getGravity() const
 {
-	b2Vec2 v = Physics::scaleUp(world->GetGravity());
-	lua_pushnumber(L, v.x);
-	lua_pushnumber(L, v.y);
-	return 2;
+	return Physics::scaleUp(world->GetGravity());
 }
 
 void World::translateOrigin(float x, float y)
@@ -507,7 +393,7 @@ bool World::isSleepingAllowed() const
 
 bool World::isLocked() const
 {
-	return world->IsLocked();
+	return world->IsLocked() || lockingOperations > 0;
 }
 
 int World::getBodyCount() const
@@ -525,66 +411,40 @@ int World::getContactCount() const
 	return world->GetContactCount();
 }
 
-int World::getBodies(lua_State *L) const
+std::vector<Body *> World::getBodies() const
 {
-	lua_newtable(L);
-	b2Body *b = world->GetBodyList();
-	int i = 1;
-	do
+	std::vector<Body *> bodies;
+	for (b2Body *b = world->GetBodyList(); b; b = b->GetNext())
 	{
-		if (!b)
-			break;
 		if (b == groundBody)
 			continue;
 		Body *body = (Body *)(b->GetUserData().pointer);
 		if (!body)
 			throw love::Exception("A body has escaped Memoizer!");
-		luax_pushtype(L, body);
-		lua_rawseti(L, -2, i);
-		i++;
+		bodies.push_back(body);
 	}
-	while ((b = b->GetNext()));
-	return 1;
+	return bodies;
 }
 
-int World::getJoints(lua_State *L) const
+std::vector<Joint *> World::getJoints() const
 {
-	lua_newtable(L);
-	b2Joint *j = world->GetJointList();
-	int i = 1;
-	do
+	std::vector<Joint *> joints;
+	for (b2Joint *j = world->GetJointList(); j; j = j->GetNext())
 	{
-		if (!j) break;
 		Joint *joint = (Joint *)(j->GetUserData().pointer);
-		if (!joint) throw love::Exception("A joint has escaped Memoizer!");
-		luax_pushjoint(L, joint);
-		lua_rawseti(L, -2, i);
-		i++;
+		if (!joint)
+			throw love::Exception("A joint has escaped Memoizer!");
+		joints.push_back(joint);
 	}
-	while ((j = j->GetNext()));
-	return 1;
+	return joints;
 }
 
-int World::getContacts(lua_State *L)
+std::vector<StrongRef<Contact>> World::getContacts()
 {
-	lua_newtable(L);
-	b2Contact *c = world->GetContactList();
-	int i = 1;
-	do
-	{
-		if (!c) break;
-		Contact *contact = (Contact *)findObject(c);
-		if (!contact)
-			contact = new Contact(this, c);
-		else
-			contact->retain();
-		luax_pushtype(L, contact);
-		contact->release();
-		lua_rawseti(L, -2, i);
-		i++;
-	}
-	while ((c = c->GetNext()));
-	return 1;
+	std::vector<StrongRef<Contact>> contacts;
+	for (b2Contact *c = world->GetContactList(); c; c = c->GetNext())
+		contacts.push_back(getContact(c));
+	return contacts;
 }
 
 b2Body *World::getGroundBody() const
@@ -592,106 +452,34 @@ b2Body *World::getGroundBody() const
 	return groundBody;
 }
 
-int World::queryShapesInArea(lua_State *L)
+void World::queryShapesInArea(const b2AABB &box, const QueryFunction &function)
 {
-	b2AABB box;
-	float lx = (float)luaL_checknumber(L, 1);
-	float ly = (float)luaL_checknumber(L, 2);
-	float ux = (float)luaL_checknumber(L, 3);
-	float uy = (float)luaL_checknumber(L, 4);
-	box.lowerBound = Physics::scaleDown(b2Vec2(lx, ly));
-	box.upperBound = Physics::scaleDown(b2Vec2(ux, uy));
-	luaL_checktype(L, 5, LUA_TFUNCTION);
-	QueryCallback query(L, 5);
-	world->QueryAABB(&query, box);
-	return 0;
+	QueryCallback query(function);
+	perform([&]() { world->QueryAABB(&query, Physics::scaleDown(box)); }, false);
 }
 
-int World::getShapesInArea(lua_State *L)
+std::vector<Shape *> World::getShapesInArea(const b2AABB &box, uint16 categoryMask)
 {
-	float lx = (float)luaL_checknumber(L, 1);
-	float ly = (float)luaL_checknumber(L, 2);
-	float ux = (float)luaL_checknumber(L, 3);
-	float uy = (float)luaL_checknumber(L, 4);
-	uint16 categoryMaskBits = (uint16)luaL_optinteger(L, 5, 0xFFFF);
-	b2AABB box;
-	box.lowerBound = Physics::scaleDown(b2Vec2(lx, ly));
-	box.upperBound = Physics::scaleDown(b2Vec2(ux, uy));
-	CollectCallback query(categoryMaskBits, L);
-	world->QueryAABB(&query, box);
-	return 1;
+	CollectCallback query(categoryMask);
+	world->QueryAABB(&query, Physics::scaleDown(box));
+	return query.shapes;
 }
 
-int World::rayCast(lua_State *L)
+void World::rayCast(b2Vec2 p1, b2Vec2 p2, const RayCastFunction &function)
 {
-	float x1 = (float)luaL_checknumber(L, 1);
-	float y1 = (float)luaL_checknumber(L, 2);
-	float x2 = (float)luaL_checknumber(L, 3);
-	float y2 = (float)luaL_checknumber(L, 4);
-	b2Vec2 v1 = Physics::scaleDown(b2Vec2(x1, y1));
-	b2Vec2 v2 = Physics::scaleDown(b2Vec2(x2, y2));
-	luaL_checktype(L, 5, LUA_TFUNCTION);
-	RayCastCallback raycast(L, 5);
-	world->RayCast(&raycast, v1, v2);
-	return 0;
+	RayCastCallback raycast(function);
+	perform([&]() { world->RayCast(&raycast, Physics::scaleDown(p1), Physics::scaleDown(p2)); }, false);
 }
 
-int World::rayCastAny(lua_State *L)
+bool World::rayCastOne(b2Vec2 p1, b2Vec2 p2, uint16 categoryMask, bool any, RayCastHit &hit)
 {
-	float x1 = (float)luaL_checknumber(L, 1);
-	float y1 = (float)luaL_checknumber(L, 2);
-	float x2 = (float)luaL_checknumber(L, 3);
-	float y2 = (float)luaL_checknumber(L, 4);
-	uint16 categoryMaskBits = (uint16)luaL_optinteger(L, 5, 0xFFFF);
-	b2Vec2 v1 = Physics::scaleDown(b2Vec2(x1, y1));
-	b2Vec2 v2 = Physics::scaleDown(b2Vec2(x2, y2));
-	RayCastOneCallback raycast(categoryMaskBits, true);
-	world->RayCast(&raycast, v1, v2);
-	if (raycast.hitFixture)
-	{
-		Shape *f = (Shape *)(raycast.hitFixture->GetUserData().pointer);
-		if (f == nullptr)
-			return luaL_error(L, "A Shape has escaped Memoizer!");
-		luax_pushshape(L, f);
+	RayCastOneCallback raycast(categoryMask, any);
+	world->RayCast(&raycast, Physics::scaleDown(p1), Physics::scaleDown(p2));
+	if (!raycast.hitFixture)
+		return false;
 
-		b2Vec2 hitPoint = Physics::scaleUp(raycast.hitPoint);
-		lua_pushnumber(L, hitPoint.x);
-		lua_pushnumber(L, hitPoint.y);
-		lua_pushnumber(L, raycast.hitNormal.x);
-		lua_pushnumber(L, raycast.hitNormal.y);
-		lua_pushnumber(L, raycast.hitFraction);
-		return 6;
-	}
-	return 0;
-}
-
-int World::rayCastClosest(lua_State *L)
-{
-	float x1 = (float)luaL_checknumber(L, 1);
-	float y1 = (float)luaL_checknumber(L, 2);
-	float x2 = (float)luaL_checknumber(L, 3);
-	float y2 = (float)luaL_checknumber(L, 4);
-	uint16 categoryMaskBits = (uint16)luaL_optinteger(L, 5, 0xFFFF);
-	b2Vec2 v1 = Physics::scaleDown(b2Vec2(x1, y1));
-	b2Vec2 v2 = Physics::scaleDown(b2Vec2(x2, y2));
-	RayCastOneCallback raycast(categoryMaskBits, false);
-	world->RayCast(&raycast, v1, v2);
-	if (raycast.hitFixture)
-	{
-		Shape *f = (Shape *)(raycast.hitFixture->GetUserData().pointer);
-		if (f == nullptr)
-			return luaL_error(L, "A Shape has escaped Memoizer!");
-		luax_pushshape(L, f);
-
-		b2Vec2 hitPoint = Physics::scaleUp(raycast.hitPoint);
-		lua_pushnumber(L, hitPoint.x);
-		lua_pushnumber(L, hitPoint.y);
-		lua_pushnumber(L, raycast.hitNormal.x);
-		lua_pushnumber(L, raycast.hitNormal.y);
-		lua_pushnumber(L, raycast.hitFraction);
-		return 6;
-	}
-	return 0;
+	hit = {getShape(raycast.hitFixture), Physics::scaleUp(raycast.hitPoint), raycast.hitNormal, raycast.hitFraction};
+	return true;
 }
 
 void World::destroy()
@@ -699,21 +487,16 @@ void World::destroy()
 	if (world == nullptr)
 		return;
 
-	if (world->IsLocked())
-	{
-		destructWorld = true;
-		return;
-	}
+	destructWorld = true;
+	if (!isBusy())
+		perform([]() {});
+}
 
-	// Remove userdata reference to avoid it sticking around after GC
-	if (begin.ref)     begin.ref->unref();
-	if (end.ref)       end.ref->unref();
-	if (presolve.ref)  presolve.ref->unref();
-	if (postsolve.ref) postsolve.ref->unref();
-	if (filter.ref)    filter.ref->unref();
-
-	//disable callbacks
-	begin.ref = end.ref = presolve.ref = postsolve.ref = filter.ref = nullptr;
+void World::destroyNow()
+{
+	// Destroying the callbacks can run other code, like destroying user data.
+	discardedUserData.push_back(std::exchange(callbacks, nullptr));
+	discardedUserData.push_back(std::exchange(filter, nullptr));
 
 	// Cleaning up the world.
 	b2Body *b = world->GetBodyList();
@@ -726,7 +509,7 @@ void World::destroy()
 		Body *body = (Body *)(t->GetUserData().pointer);
 		if (!body)
 			throw love::Exception("A body has escaped Memoizer!");
-		body->destroy();
+		body->destroyNow();
 	}
 
 	world->DestroyBody(groundBody);
@@ -734,6 +517,58 @@ void World::destroy()
 
 	delete world;
 	world = nullptr;
+}
+
+void World::abandon()
+{
+	// The memory of the Box2D world cannot be freed in this state, but its objects
+	// have to know that it is not usable.
+	discardedUserData.push_back(std::exchange(callbacks, nullptr));
+	discardedUserData.push_back(std::exchange(filter, nullptr));
+
+	for (b2Contact *c = world->GetContactList(); c; c = c->GetNext())
+		ContactDestroyed(c);
+	for (b2Joint *j = world->GetJointList(); j; j = j->GetNext())
+		SayGoodbye(j);
+	for (b2Body *b = world->GetBodyList(); b; b = b->GetNext())
+	{
+		for (b2Fixture *f = b->GetFixtureList(); f; f = f->GetNext())
+			SayGoodbye(f);
+		Body *body = (Body *)(b->GetUserData().pointer);
+		if (body)
+			body->destroyNow(true);
+	}
+
+	unregisterObject(world);
+	world = nullptr;
+}
+
+void World::destroyGears(b2Joint *joint)
+{
+	// Gear joints are attached to the second body of the joints they refer to.
+	std::vector<Joint *> gears;
+	for (b2JointEdge *je = joint->GetBodyB()->GetJointList(); je; je = je->next)
+	{
+		if (je->joint->GetType() != e_gearJoint)
+			continue;
+		b2GearJoint *gear = (b2GearJoint *) je->joint;
+		if (gear->GetJoint1() == joint || gear->GetJoint2() == joint)
+			gears.push_back((Joint *)(gear->GetUserData().pointer));
+	}
+	for (Joint *gear : gears)
+		gear->destroyNow();
+}
+
+void World::destroyGears(b2Body *body)
+{
+	std::vector<b2Joint *> joints;
+	for (b2JointEdge *je = body->GetJointList(); je; je = je->next)
+	{
+		if (je->joint->GetType() != e_gearJoint)
+			joints.push_back(je->joint);
+	}
+	for (b2Joint *joint : joints)
+		destroyGears(joint);
 }
 
 void World::registerObject(void *b2object, love::Object *object)

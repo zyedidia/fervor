@@ -25,10 +25,8 @@
 #include "Shape.h"
 #include "World.h"
 #include "Physics.h"
-
-// Needed for luax_pushjoint.
-#include "wrap_Joint.h"
-#include "wrap_Shape.h"
+#include "Contact.h"
+#include "Joint.h"
 
 namespace love
 {
@@ -52,8 +50,6 @@ Body::Body(World *world, b2Vec2 p, Body::Type type)
 
 Body::~Body()
 {
-	if (ref)
-		delete ref;
 }
 
 float Body::getX()
@@ -122,16 +118,13 @@ float Body::getInertia() const
 	return Physics::scaleUp(Physics::scaleUp(body->GetInertia()));
 }
 
-int Body::getMassData(lua_State *L)
+b2MassData Body::getMassData() const
 {
 	b2MassData data;
 	body->GetMassData(&data);
-	b2Vec2 center = Physics::scaleUp(data.center);
-	lua_pushnumber(L, center.x);
-	lua_pushnumber(L, center.y);
-	lua_pushnumber(L, data.mass);
-	lua_pushnumber(L, Physics::scaleUp(Physics::scaleUp(data.I)));
-	return 4;
+	data.center = Physics::scaleUp(data.center);
+	data.I = Physics::scaleUp(Physics::scaleUp(data.I));
+	return data;
 }
 
 float Body::getAngularDamping() const
@@ -289,20 +282,25 @@ void Body::setGravityScale(float scale)
 
 void Body::setType(Body::Type type)
 {
+	b2BodyType b2type;
 	switch (type)
 	{
 	case Body::BODY_STATIC:
-		body->SetType(b2_staticBody);
+		b2type = b2_staticBody;
 		break;
 	case Body::BODY_DYNAMIC:
-		body->SetType(b2_dynamicBody);
+		b2type = b2_dynamicBody;
 		break;
 	case Body::BODY_KINEMATIC:
-		body->SetType(b2_kinematicBody);
+		b2type = b2_kinematicBody;
 		break;
 	default:
-		break;
+		return;
 	}
+
+	if (world->isLocked())
+		throw love::Exception("The type of a body cannot be changed while the world is updating.");
+	world->perform([&]() { body->SetType(b2type); });
 }
 
 void Body::getWorldPoint(float x, float y, float &x_o, float &y_o)
@@ -319,30 +317,6 @@ void Body::getWorldVector(float x, float y, float &x_o, float &y_o)
 	y_o = v.y;
 }
 
-int Body::getWorldPoints(lua_State *L)
-{
-	int argc = lua_gettop(L);
-	int vcount = (int)argc/2;
-	// at least one point
-	love::luax_assert_argc(L, 2);
-
-	for (int i = 0; i<vcount; i++)
-	{
-		float x = (float)lua_tonumber(L, 1);
-		float y = (float)lua_tonumber(L, 2);
-		// Remove them, so we don't run out of stack space
-		lua_remove(L, 1);
-		lua_remove(L, 1);
-		// Time for scaling
-		b2Vec2 point = Physics::scaleUp(body->GetWorldPoint(Physics::scaleDown(b2Vec2(x, y))));
-		// And then we push the result
-		lua_pushnumber(L, point.x);
-		lua_pushnumber(L, point.y);
-	}
-
-	return argc;
-}
-
 void Body::getLocalPoint(float x, float y, float &x_o, float &y_o)
 {
 	b2Vec2 v = Physics::scaleUp(body->GetLocalPoint(Physics::scaleDown(b2Vec2(x, y))));
@@ -355,30 +329,6 @@ void Body::getLocalVector(float x, float y, float &x_o, float &y_o)
 	b2Vec2 v = Physics::scaleUp(body->GetLocalVector(Physics::scaleDown(b2Vec2(x, y))));
 	x_o = v.x;
 	y_o = v.y;
-}
-
-int Body::getLocalPoints(lua_State *L)
-{
-	int argc = lua_gettop(L);
-	int vcount = (int)argc/2;
-	// at least one point
-	love::luax_assert_argc(L, 2);
-
-	for (int i = 0; i<vcount; i++)
-	{
-		float x = (float)lua_tonumber(L, 1);
-		float y = (float)lua_tonumber(L, 2);
-		// Remove them, so we don't run out of stack space
-		lua_remove(L, 1);
-		lua_remove(L, 1);
-		// Time for scaling
-		b2Vec2 point = Physics::scaleUp(body->GetLocalPoint(Physics::scaleDown(b2Vec2(x, y))));
-		// And then we push the result
-		lua_pushnumber(L, point.x);
-		lua_pushnumber(L, point.y);
-	}
-
-	return argc;
 }
 
 void Body::getLinearVelocityFromWorldPoint(float x, float y, float &x_o, float &y_o)
@@ -427,7 +377,9 @@ bool Body::isSleepingAllowed() const
 
 void Body::setEnabled(bool enabled)
 {
-	body->SetEnabled(enabled);
+	if (world->isBusy())
+		throw love::Exception("Bodies cannot be enabled or disabled by callbacks of the world.");
+	world->perform([&]() { body->SetEnabled(enabled); });
 }
 
 void Body::setAwake(bool awake)
@@ -479,116 +431,63 @@ Shape *Body::getShape() const
 	return shape;
 }
 
-int Body::getShapes(lua_State *L) const
+std::vector<Shape *> Body::getShapes() const
 {
-	lua_newtable(L);
-	b2Fixture *f = body->GetFixtureList();
-	int i = 1;
-	do
+	std::vector<Shape *> shapes;
+	for (b2Fixture *f = body->GetFixtureList(); f; f = f->GetNext())
 	{
-		if (!f)
-			break;
 		Shape *shape = (Shape *)(f->GetUserData().pointer);
 		if (!shape)
 			throw love::Exception("A Shape has escaped Memoizer!");
-		luax_pushshape(L, shape);
-		lua_rawseti(L, -2, i);
-		i++;
+		shapes.push_back(shape);
 	}
-	while ((f = f->GetNext()));
-	return 1;
+	return shapes;
 }
 
-int Body::getJoints(lua_State *L) const
+std::vector<Joint *> Body::getJoints() const
 {
-	lua_newtable(L);
-	const b2JointEdge *je = body->GetJointList();
-	int i = 1;
-
-	do
+	std::vector<Joint *> joints;
+	for (const b2JointEdge *je = body->GetJointList(); je; je = je->next)
 	{
-		if (!je)
-			break;
-
 		Joint *joint = (Joint *) (je->joint->GetUserData().pointer);
 		if (!joint)
 			throw love::Exception("A joint has escaped Memoizer!");
-
-		luax_pushjoint(L, joint);
-		lua_rawseti(L, -2, i);
-		i++;
+		joints.push_back(joint);
 	}
-	while ((je = je->next));
-
-	return 1;
+	return joints;
 }
 
-int Body::getContacts(lua_State *L) const
+std::vector<StrongRef<Contact>> Body::getContacts() const
 {
-	lua_newtable(L);
-	const b2ContactEdge *ce = body->GetContactList();
-	int i = 1;
-	do
-	{
-		if (!ce)
-			break;
-
-		Contact *contact = (Contact *) world->findObject(ce->contact);
-		if (!contact)
-			contact = new Contact(world, ce->contact);
-		else
-			contact->retain();
-
-		luax_pushtype(L, contact);
-		contact->release();
-		lua_rawseti(L, -2, i);
-		i++;
-	}
-	while ((ce = ce->next));
-	return 1;
+	std::vector<StrongRef<Contact>> contacts;
+	for (const b2ContactEdge *ce = body->GetContactList(); ce; ce = ce->next)
+		contacts.push_back(world->getContact(ce->contact));
+	return contacts;
 }
 
 void Body::destroy()
 {
-	if (world->world->IsLocked())
-	{
-		// Called during time step. Save reference for destruction afterwards.
-		this->retain();
-		world->destructBodies.push_back(this);
-		return;
-	}
+	// Save reference for destruction at the end of the operation.
+	this->retain();
+	world->destructBodies.push_back(this);
 
-	world->world->DestroyBody(body);
+	if (!world->isBusy())
+		world->perform([]() {});
+}
+
+void Body::destroyNow(bool implicit)
+{
+	if (!implicit)
+	{
+		world->destroyGears(body);
+		world->world->DestroyBody(body);
+	}
 	body = nullptr;
 
-	// Remove userdata reference to avoid it sticking around after GC
-	if (ref)
-		ref->unref();
+	world->discard(userData);
 
 	// Box2D body destroyed. Release its reference to the love Body.
 	this->release();
-}
-
-int Body::setUserData(lua_State *L)
-{
-	love::luax_assert_argc(L, 1, 1);
-
-	if(!ref)
-		ref = new Reference();
-
-	ref->ref(L);
-
-	return 0;
-}
-
-int Body::getUserData(lua_State *L)
-{
-	if (ref != nullptr)
-		ref->push(L);
-	else
-		lua_pushnil(L);
-
-	return 1;
 }
 
 } // box2d

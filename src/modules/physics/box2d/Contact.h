@@ -23,7 +23,6 @@
 
 // LOVE
 #include "common/Object.h"
-#include "common/runtime.h"
 #include "World.h"
 
 // Box2D
@@ -47,7 +46,6 @@ class Contact : public Object
 public:
 	// Friends.
 	friend class World;
-	friend class World::ContactCallback;
 
 	static love::Type type;
 
@@ -78,14 +76,14 @@ public:
 	 * @return The position along the x-axis.
 	 * @return The position along the y-axis.
 	 **/
-	int getPositions(lua_State *L);
+	std::vector<b2Vec2> getPositions() const;
 
 	/**
 	 * Gets the collision normal.
 	 * @return The x-component of the normal.
 	 * @return The y-component of the normal.
 	 **/
-	int getNormal(lua_State *L);
+	b2Vec2 getNormal() const;
 
 	/**
 	 * The mixed friction between the two fixtures at

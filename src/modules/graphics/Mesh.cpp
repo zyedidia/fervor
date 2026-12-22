@@ -60,6 +60,7 @@ Mesh::Mesh(graphics::Graphics *gfx, const std::vector<Buffer::DataDeclaration> &
 	memcpy(vertexData, data, datasize);
 
 	Buffer::Settings settings(BUFFERUSAGEFLAG_VERTEX, usage);
+	settings.wholeElements = true;
 	vertexBuffer.set(gfx->newBuffer(settings, vertexformat, vertexData, datasize, 0), Acquire::NORETAIN);
 
 	vertexCount = vertexBuffer->getArrayLength();
@@ -137,7 +138,7 @@ Mesh::Mesh(const std::vector<Mesh::BufferAttribute> &attributes, PrimitiveType d
 
 Mesh::~Mesh()
 {
-	delete vertexData;
+	delete[] vertexData;
 	if (indexData != nullptr)
 		free(indexData);
 }
@@ -200,7 +201,7 @@ void Mesh::finalizeAttribute(BufferAttribute &attrib) const
 		throw love::Exception("Buffer must be created with vertex buffer support to be used as a Mesh vertex attribute.");
 
 	if (attrib.startArrayIndex < 0 || attrib.startArrayIndex >= (int)attrib.buffer->getArrayLength())
-		throw love::Exception("Invalid start array index %d.", attrib.startArrayIndex + 1);
+		throw love::Exception("Invalid start array index %d.", attrib.startArrayIndex);
 
 	if (attrib.bindingLocationInBuffer >= 0)
 	{
@@ -234,7 +235,7 @@ void Mesh::finalizeAttribute(BufferAttribute &attrib) const
 void *Mesh::checkVertexDataOffset(size_t vertindex, size_t *byteoffset)
 {
 	if (vertindex >= vertexCount)
-		throw love::Exception("Invalid vertex index: %ld", vertindex + 1);
+		throw love::Exception("Invalid vertex index: %ld", vertindex);
 
 	if (vertexData == nullptr)
 		throw love::Exception("Mesh must own its own vertex buffer.");
@@ -446,7 +447,7 @@ static void copyToIndexBuffer(const std::vector<uint32> &indices, void *data, si
 	for (size_t i = 0; i < indices.size(); i++)
 	{
 		if (indices[i] >= maxval)
-			throw love::Exception("Invalid vertex map value: %d", indices[i] + 1);
+			throw love::Exception("Invalid vertex map value: %d", indices[i]);
 
 		elems[i] = (T) indices[i];
 	}

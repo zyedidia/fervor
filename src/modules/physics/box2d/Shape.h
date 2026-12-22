@@ -24,7 +24,9 @@
 // LOVE
 #include "physics/Shape.h"
 #include "physics/box2d/Body.h"
-#include "common/Reference.h"
+
+// STD
+#include <any>
 
 // Box2D
 #include <box2d/Box2D.h>
@@ -55,7 +57,8 @@ public:
 
 	virtual ~Shape();
 
-	void destroy(bool implicit = false);
+	void destroy();
+	void destroyNow(bool implicit = false);
 
 	/**
 	 * Returns true if the shape is active in a Box2D world.
@@ -97,16 +100,10 @@ public:
 	void getFilterData(int *v);
 
 	/**
-	 * This function stores an in-C reference to
-	 * arbitrary Lua data in the Shape object.
+	 * Arbitrary data attached to this object.
 	 **/
-	int setUserData(lua_State *L);
-
-	/**
-	 * Gets the data set with setUserData. If no
-	 * data is set, nil is returned.
-	 **/
-	int getUserData(lua_State *L);
+	void setUserData(std::any &data) { userData.swap(data); }
+	const std::any &getUserData() const { return userData; }
 
 	/**
 	 * Sets the friction of the Shape.
@@ -152,33 +149,33 @@ public:
 
 	float getRadius() const;
 	int getChildCount() const;
-	int rayCast(lua_State *L) const;
-	int computeAABB(lua_State *L) const;
-	int computeMass(lua_State *L) const;
+	bool rayCast(b2RayCastOutput &output, b2Vec2 p1, b2Vec2 p2, float maxFraction, int childIndex) const;
+	bool rayCast(b2RayCastOutput &output, b2Vec2 p1, b2Vec2 p2, float maxFraction, float x, float y, float r, int childIndex) const;
+	b2AABB computeAABB(float x, float y, float r, int childIndex) const;
+	b2MassData computeMass(float density) const;
 
 	void setGroupIndex(int index);
 	int getGroupIndex() const;
 
-	int setCategory(lua_State *L);
-	int setMask(lua_State *L);
-	int getCategory(lua_State *L);
-	int getMask(lua_State *L);
-	uint16 getBits(lua_State *L);
-	int pushBits(lua_State *L, uint16 bits);
+	void setCategory(uint16 bits);
+	void setMask(uint16 bits);
+	uint16 getCategory() const;
+	uint16 getMask() const;
 
 	/**
 	 * Gets the bounding box for this Shape.
 	 **/
-	int getBoundingBox(lua_State *L) const;
+	b2AABB getBoundingBox(int childIndex) const;
 
 	/**
 	 * Gets the mass data for this Shape.
 	 * This operation may be expensive.
 	 **/
-	int getMassData(lua_State *L) const;
+	b2MassData getMassData() const;
 
 	void throwIfFixtureNotValid() const;
 	void throwIfShapeNotValid() const;
+	void throwIfChildNotValid(int childIndex) const;
 
 protected:
 
@@ -191,8 +188,7 @@ protected:
 	Body *body;
 	b2Fixture *fixture;
 
-	// Reference to arbitrary data.
-	Reference* ref = nullptr;
+	std::any userData;
 
 }; // Shape
 

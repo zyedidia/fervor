@@ -157,10 +157,10 @@ CompressedSlice *CompressedImageData::getSlice(int slice, int miplevel) const
 void CompressedImageData::checkSliceExists(int slice, int miplevel) const
 {
 	if (slice != 0)
-		throw love::Exception("Slice index %d does not exists", slice + 1);
+		throw love::Exception("Slice index %d does not exists", slice);
 
 	if (miplevel < 0 || miplevel >= (int) dataImages.size())
-		throw love::Exception("Mipmap level %d does not exist", miplevel + 1);
+		throw love::Exception("Mipmap level %d does not exist", miplevel);
 }
 
 } // image

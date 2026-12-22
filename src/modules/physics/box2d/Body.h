@@ -23,9 +23,12 @@
 
 // LOVE
 #include "common/math.h"
-#include "common/runtime.h"
 #include "common/Object.h"
 #include "physics/Body.h"
+
+// STD
+#include <any>
+#include <vector>
 
 // Box2D
 #include <box2d/Box2D.h>
@@ -39,6 +42,8 @@ namespace box2d
 // Forward declarations.
 class World;
 class Shape;
+class Joint;
+class Contact;
 
 /**
  * A Body is an entity which has position and orientation
@@ -135,7 +140,7 @@ public:
 	/**
 	 * Gets mass properties.
 	 **/
-	int getMassData(lua_State *L);
+	b2MassData getMassData() const;
 
 	bool hasCustomMassData() const { return hasCustomMass; }
 
@@ -292,12 +297,6 @@ public:
 	void getWorldVector(float x, float y, float &x_o, float &y_o);
 
 	/**
-	 * Transforms a series of points (x, y) from local coordinates
-	 * to world coordinates.
-	 **/
-	int getWorldPoints(lua_State *L);
-
-	/**
 	 * Transforms a point (x, y) from world coordinates
 	 * to local coordinates.
 	 * @param x The x-coordinate of the world point.
@@ -316,12 +315,6 @@ public:
 	 * @param[out] y_o The y-coordinate of the vector in local coordinates.
 	 **/
 	void getLocalVector(float x, float y, float &x_o, float &y_o);
-
-	/**
-	 * Transforms a series of points (x, y) from world coordinates
-	 * to local coordinates.
-	 **/
-	int getLocalPoints(lua_State *L);
 
 	/**
 	 * Gets the velocity on the Body for the given world point.
@@ -398,36 +391,31 @@ public:
 	/**
 	 * Get an array of all the Shapes attached to this Body.
 	 **/
-	int getShapes(lua_State *L) const;
+	std::vector<Shape *> getShapes() const;
 
 	/**
 	 * Get an array of all Joints attached to this Body.
 	 **/
-	int getJoints(lua_State *L) const;
+	std::vector<Joint *> getJoints() const;
 
 	/**
 	 * Get an array of all active Contacts attached to this Body.
 	 * This list changes during World:update and you may miss some collisions
 	 * if you don't use the collision callbacks.
 	 **/
-	int getContacts(lua_State *L) const;
+	std::vector<StrongRef<Contact>> getContacts() const;
 
 	/**
 	 * Destroy this body.
 	 **/
 	void destroy();
+	void destroyNow(bool implicit = false);
 
 	/**
-	 * This function stores an in-C reference to
-	 * arbitrary Lua data in the Box2D Body object.
+	 * Arbitrary data attached to this object.
 	 **/
-	int setUserData(lua_State *L);
-
-	/**
-	 * Gets the data set with setData. If no
-	 * data is set, nil is returned.
-	 **/
-	int getUserData(lua_State *L);
+	void setUserData(std::any &data) { userData.swap(data); }
+	const std::any &getUserData() const { return userData; }
 
 private:
 
@@ -437,8 +425,7 @@ private:
 
 	bool hasCustomMass;
 
-	// Reference to arbitrary data.
-	Reference* ref = nullptr;
+	std::any userData;
 
 }; // Body
 

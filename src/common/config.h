@@ -30,6 +30,9 @@
 #		define LOVE_NO_MODPLUG 1
 #	endif
 #endif
+#if defined(__EMSCRIPTEN__)
+#	define LOVE_EMSCRIPTEN 1
+#endif
 #if defined(linux) || defined(__linux) || defined(__linux__)
 #	define LOVE_LINUX 1
 #endif
@@ -102,13 +105,8 @@
 #endif
 
 // DLL-stuff.
-#if defined(_MSC_VER) || defined(__MINGW32__)
-#	define LOVE_EXPORT __declspec(dllexport)
-#elif defined(__GNUC__) || defined(__clang__)
-#	define LOVE_EXPORT __attribute__((visibility("default")))
-#else
-#	define LOVE_EXPORT
-#endif
+// Internal symbols are never exported. The public API uses FERVOR_API.
+#define LOVE_EXPORT
 
 #if defined(LOVE_WINDOWS)
 #ifndef LOVE_WINDOWS_UWP
@@ -165,14 +163,10 @@
 #	define LOVE_ENABLE_VIDEO
 #	define LOVE_ENABLE_WINDOW
 
-#	define LOVE_ENABLE_ENET
-#	define LOVE_ENABLE_LUASOCKET
-#	define LOVE_ENABLE_LUA53
-#	define LOVE_ENABLE_LUAHTTPS
 #endif
 
 // Check we have a sane configuration
-#if !defined(LOVE_WINDOWS) && !defined(LOVE_LINUX) && !defined(LOVE_IOS) && !defined(LOVE_MACOS) && !defined(LOVE_ANDROID)
+#if !defined(LOVE_WINDOWS) && !defined(LOVE_LINUX) && !defined(LOVE_IOS) && !defined(LOVE_MACOS) && !defined(LOVE_ANDROID) && !defined(LOVE_EMSCRIPTEN)
 #	error Could not detect target platform
 #endif
 #if !defined(LOVE_LITTLE_ENDIAN) && !defined(LOVE_BIG_ENDIAN)

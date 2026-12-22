@@ -1773,9 +1773,13 @@ void Graphics::present(void *screenshotCallbackData)
 
 		auto imagemodule = Module::getInstance<love::image::Image>(M_IMAGE);
 
-		for (int i = 0; i < (int) pendingScreenshotCallbacks.size(); i++)
+		// Callbacks can request screenshots of the next frame.
+		std::vector<ScreenshotInfo> screenshotCallbacks;
+		screenshotCallbacks.swap(pendingScreenshotCallbacks);
+
+		for (int i = 0; i < (int) screenshotCallbacks.size(); i++)
 		{
-			const auto &info = pendingScreenshotCallbacks[i];
+			const auto &info = screenshotCallbacks[i];
 			image::ImageData *img = nullptr;
 
 			try
@@ -1785,12 +1789,11 @@ void Graphics::present(void *screenshotCallbackData)
 			catch (love::Exception &)
 			{
 				info.callback(&info, nullptr, nullptr);
-				for (int j = i + 1; j < (int) pendingScreenshotCallbacks.size(); j++)
+				for (int j = i + 1; j < (int) screenshotCallbacks.size(); j++)
 				{
-					const auto &ninfo = pendingScreenshotCallbacks[j];
+					const auto &ninfo = screenshotCallbacks[j];
 					ninfo.callback(&ninfo, nullptr, nullptr);
 				}
-				pendingScreenshotCallbacks.clear();
 				throw;
 			}
 
@@ -1808,8 +1811,6 @@ void Graphics::present(void *screenshotCallbackData)
 			info.callback(&info, img, screenshotCallbackData);
 			img->release();
 		}
-
-		pendingScreenshotCallbacks.clear();
 	}
 
 	auto window = Module::getInstance<love::window::Window>(M_WINDOW);

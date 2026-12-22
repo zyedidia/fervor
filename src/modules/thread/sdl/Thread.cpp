@@ -47,6 +47,10 @@ bool Thread::start()
 	love::thread::ScopedDisableSignals disableSignals;
 #endif
 
+	if (isRunning())
+		return false;
+
+	Lock j(joinMutex);
 	Lock l(mutex);
 
 	if (running)
@@ -71,6 +75,8 @@ bool Thread::start()
 
 void Thread::wait()
 {
+	// A thread can only be joined once.
+	Lock j(joinMutex);
 	{
 		Lock l(mutex);
 		if (!thread)

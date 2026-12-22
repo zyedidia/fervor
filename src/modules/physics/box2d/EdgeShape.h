@@ -61,7 +61,7 @@ public:
 	 *
 	 * The result can be directly passed into love.graphics.line().
 	 **/
-	int getPoints(lua_State *L);
+	std::vector<b2Vec2> getPoints() const;
 };
 
 } // box2d

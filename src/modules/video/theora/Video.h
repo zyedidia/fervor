@@ -47,6 +47,7 @@ public:
 	virtual ~Video();
 
 	VideoStream *newVideoStream(love::filesystem::File* file);
+	void update() override;
 
 private:
 	Worker *workerThread;
@@ -61,6 +62,9 @@ public:
 	// Implements Threadable
 	void threadFunction();
 
+	// Decodes frames for the time since the last call.
+	void updateStreams();
+
 	void addStream(TheoraVideoStream *stream);
 	// Frees itself!
 	void stop();
@@ -73,6 +77,7 @@ private:
 	love::thread::ConditionalRef cond;
 
 	bool stopping;
+	double lastFrame;
 }; // Worker
 
 } // theora

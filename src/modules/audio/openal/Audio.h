@@ -94,6 +94,7 @@ public:
 	std::vector<love::audio::Source*> pause() override;
 	void pauseContext() override;
 	void resumeContext() override;
+	void update() override;
 	void setVolume(float volume) override;
 	float getVolume() const override;
 

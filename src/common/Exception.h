@@ -27,13 +27,15 @@
 #include <cstring> // strncpy
 #include <string>
 
+#include "fervor/core.h"
+
 namespace love
 {
 
 /**
  * A convenient vararg-enabled exception class.
  **/
-class Exception : public std::exception
+class Exception : public fervor::Exception
 {
 public:
 

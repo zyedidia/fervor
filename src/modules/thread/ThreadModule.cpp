@@ -30,11 +30,6 @@ ThreadModule::ThreadModule()
 {
 }
 
-LuaThread *ThreadModule::newThread(const std::string &name, love::Data *data)
-{
-	return new LuaThread(name, data);
-}
-
 Channel *ThreadModule::newChannel()
 {
 	return new Channel();
@@ -51,6 +46,14 @@ Channel *ThreadModule::getChannel(const std::string &name)
 	Channel *c = new Channel();
 	namedChannels[name].set(c, Acquire::NORETAIN);
 	return c;
+}
+
+bool ThreadModule::clearChannels()
+{
+	std::map<std::string, StrongRef<Channel>> channels;
+	Lock lock(namedChannelMutex);
+	channels.swap(namedChannels);
+	return !channels.empty();
 }
 
 } // thread

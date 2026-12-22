@@ -113,7 +113,7 @@ void ImageData::decode(Data *data)
 	auto module = Module::getInstance<Image>(Module::M_IMAGE);
 
 	if (module == nullptr)
-		throw love::Exception("love.image must be loaded in order to decode an ImageData.");
+		throw love::Exception("fervor::image must be loaded in order to decode an ImageData.");
 
 	for (FormatHandler *handler : module->getFormatHandlers())
 	{
@@ -182,7 +182,7 @@ love::filesystem::FileData *ImageData::encode(FormatHandler::EncodedFormat encod
 	auto module = Module::getInstance<Image>(Module::M_IMAGE);
 
 	if (module == nullptr)
-		throw love::Exception("love.image must be loaded in order to encode an ImageData.");
+		throw love::Exception("fervor::image must be loaded in order to encode an ImageData.");
 
 	for (FormatHandler *handler : module->getFormatHandlers())
 	{
@@ -221,7 +221,7 @@ love::filesystem::FileData *ImageData::encode(FormatHandler::EncodedFormat encod
 		if (fs == nullptr)
 		{
 			filedata->release();
-			throw love::Exception("love.filesystem must be loaded in order to write an encoded ImageData to a file.");
+			throw love::Exception("fervor::filesystem must be loaded in order to write an encoded ImageData to a file.");
 		}
 
 		try

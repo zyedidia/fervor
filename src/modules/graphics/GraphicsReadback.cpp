@@ -149,7 +149,7 @@ void *GraphicsReadback::prepareReadbackDest(size_t size)
 		{
 			auto module = Module::getInstance<image::Image>(Module::M_IMAGE);
 			if (module == nullptr)
-				throw love::Exception("The love.image module must be loaded for readbackTexture.");
+				throw love::Exception("The fervor::image module must be loaded for readbackTexture.");
 
 			imageData.set(module->newImageData(rect.w, rect.h, textureFormat, nullptr), Acquire::NORETAIN);
 			imageData->setLinear(isFormatLinear);

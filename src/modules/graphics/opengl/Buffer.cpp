@@ -29,6 +29,10 @@
 #include <algorithm>
 #include <limits>
 
+#ifdef LOVE_EMSCRIPTEN
+extern "C" void emscripten_glGetBufferSubData(unsigned int target, intptr_t offset, intptr_t size, void *data);
+#endif
+
 namespace love
 {
 namespace graphics
@@ -196,7 +200,14 @@ void *Buffer::map(MapType map, size_t offset, size_t size)
 	if (map == MAP_READ_ONLY)
 	{
 		gl.bindBuffer(mapUsage, buffer);
+#ifdef LOVE_EMSCRIPTEN
+		// WebGL can copy the contents of buffers, but not map them.
+		auto gfx = Module::getInstance<Graphics>(Module::M_GRAPHICS);
+		data = (char *) gfx->getBufferMapMemory(size);
+		emscripten_glGetBufferSubData(target, (GLintptr) offset, (GLsizeiptr) size, data);
+#else
 		data = (char *) glMapBufferRange(target, offset, size, GL_MAP_READ_BIT);
+#endif
 	}
 	else if (ownsMemoryMap)
 	{
@@ -233,8 +244,13 @@ void Buffer::unmap(size_t usedoffset, size_t usedsize)
 
 	if (mappedType == MAP_READ_ONLY)
 	{
+#ifdef LOVE_EMSCRIPTEN
+		auto gfx = Module::getInstance<Graphics>(Module::M_GRAPHICS);
+		gfx->releaseBufferMapMemory(memoryMap);
+#else
 		gl.bindBuffer(mapUsage, buffer);
 		glUnmapBuffer(target);
+#endif
 		if (!ownsMemoryMap)
 			memoryMap = nullptr;
 		return;

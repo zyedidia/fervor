@@ -25,9 +25,6 @@
 #include "World.h"
 #include "Physics.h"
 
-// STD
-#include <bitset>
-
 namespace love
 {
 namespace physics
@@ -51,11 +48,22 @@ Shape::Shape(Body *body, const b2Shape &shape)
 		// 0 density stops CreateFixture from calling b2Body::ResetMassData().
 		def.density = body->hasCustomMassData() ? 0.0f : 1.0f;
 
-		fixture = body->body->CreateFixture(&def);
-		this->shape = fixture->GetShape();
+		try
+		{
+			fixture = body->body->CreateFixture(&def);
+			this->shape = fixture->GetShape();
 
-		if (body->hasCustomMassData())
-			setDensity(1.0f);
+			if (body->hasCustomMassData())
+				setDensity(1.0f);
+		}
+		catch (...)
+		{
+			// Box2D can fail after it adds the fixture to the body.
+			b2Fixture *f = body->body->GetFixtureList();
+			if (f && f->GetUserData().pointer == (uintptr_t)this)
+				body->body->DestroyFixture(f);
+			throw;
+		}
 
 		retain(); // Shape::destroy does the release().
 	}
@@ -130,33 +138,36 @@ Shape::~Shape()
 		}
 	}
 
-	if (ref)
-		delete ref;
 }
 
-void Shape::destroy(bool implicit)
+void Shape::destroy()
 {
 	if (fixture == nullptr)
 		return;
 
-	if (body->world->world->IsLocked())
-	{
-		// Called during time step. Save reference for destruction afterwards.
-		this->retain();
-		body->world->destructShapes.push_back(this);
-		return;
-	}
+	// Save reference for destruction at the end of the operation.
+	World *world = body->world;
+	this->retain();
+	world->destructShapes.push_back(this);
 
-	if (!implicit && fixture != nullptr)
+	if (!world->isBusy())
+		world->perform([]() {});
+}
+
+void Shape::destroyNow(bool implicit)
+{
+	if (fixture == nullptr)
+		return;
+
+	World *world = body->world;
+	if (!implicit)
 		body->body->DestroyFixture(fixture);
 
 	fixture = nullptr;
 	shape = nullptr;
 	body = nullptr;
 
-	// Remove userdata reference to avoid it sticking around after GC
-	if (ref)
-		ref->unref();
+	world->discard(userData);
 
 	// Box2D fixture destroyed. Release its reference to the love Shape.
 	release();
@@ -172,6 +183,13 @@ void Shape::throwIfShapeNotValid() const
 {
 	if (shape == nullptr)
 		throw love::Exception("Cannot call this method on a destroyed Shape.");
+}
+
+void Shape::throwIfChildNotValid(int childIndex) const
+{
+	throwIfShapeNotValid();
+	if (childIndex < 0 || childIndex >= shape->GetChildCount())
+		throw love::Exception("Invalid Shape child index: %d", childIndex);
 }
 
 Shape::Type Shape::getType() const
@@ -265,22 +283,20 @@ void Shape::getFilterData(int *v)
 	v[2] = (int) f.groupIndex;
 }
 
-int Shape::setCategory(lua_State *L)
+void Shape::setCategory(uint16 bits)
 {
 	throwIfFixtureNotValid();
 	b2Filter f = fixture->GetFilterData();
-	f.categoryBits = (uint16)getBits(L);
+	f.categoryBits = bits;
 	fixture->SetFilterData(f);
-	return 0;
 }
 
-int Shape::setMask(lua_State *L)
+void Shape::setMask(uint16 bits)
 {
 	throwIfFixtureNotValid();
 	b2Filter f = fixture->GetFilterData();
-	f.maskBits = ~(uint16)getBits(L);
+	f.maskBits = ~bits;
 	fixture->SetFilterData(f);
-	return 0;
 }
 
 void Shape::setGroupIndex(int index)
@@ -298,83 +314,16 @@ int Shape::getGroupIndex() const
 	return f.groupIndex;
 }
 
-int Shape::getCategory(lua_State *L)
+uint16 Shape::getCategory() const
 {
 	throwIfFixtureNotValid();
-	return pushBits(L, fixture->GetFilterData().categoryBits);
+	return fixture->GetFilterData().categoryBits;
 }
 
-int Shape::getMask(lua_State *L)
+uint16 Shape::getMask() const
 {
 	throwIfFixtureNotValid();
-	return pushBits(L, ~(fixture->GetFilterData().maskBits));
-}
-
-uint16 Shape::getBits(lua_State *L)
-{
-	// Get number of args.
-	bool istable = lua_istable(L, 1);
-	int argc = istable ? (int) luax_objlen(L, 1) : lua_gettop(L);
-
-	// The new bitset.
-	std::bitset<16> b;
-
-	for (int i = 1; i <= argc; i++)
-	{
-		size_t bpos = 0;
-
-		if (istable)
-		{
-			lua_rawgeti(L, 1, i);
-			bpos = (size_t) (lua_tointeger(L, -1) - 1);
-			lua_pop(L, 1);
-		}
-		else
-			bpos = (size_t) (lua_tointeger(L, i) - 1);
-
-		if (bpos >= 16)
-			luaL_error(L, "Values must be in range 1-16.");
-
-		b.set(bpos, true);
-	}
-
-	return (uint16)b.to_ulong();
-}
-
-int Shape::pushBits(lua_State *L, uint16 bits)
-{
-	// Create a bitset.
-	std::bitset<16> b((int)bits);
-
-	// Push all set bits.
-	for (int i = 0; i<16; i++)
-		if (b.test(i))
-			lua_pushinteger(L, i+1);
-
-	// Count number of set bits.
-	return (int)b.count();
-}
-
-int Shape::setUserData(lua_State *L)
-{
-	love::luax_assert_argc(L, 1, 1);
-
-	if(!ref)
-		ref = new Reference();
-
-	ref->ref(L);
-
-	return 0;
-}
-
-int Shape::getUserData(lua_State *L)
-{
-	if (ref != nullptr)
-		ref->push(L);
-	else
-		lua_pushnil(L);
-
-	return 1;
+	return ~(fixture->GetFilterData().maskBits);
 }
 
 bool Shape::testPoint(float x, float y) const
@@ -391,104 +340,63 @@ bool Shape::testPoint(float x, float y, float r, float px, float py) const
 	return shape->TestPoint(transform, Physics::scaleDown(point));
 }
 
-int Shape::rayCast(lua_State *L) const
+static b2RayCastInput getRayCastInput(b2Vec2 p1, b2Vec2 p2, float maxFraction)
 {
-	float p1x = Physics::scaleDown((float)luaL_checknumber(L, 1));
-	float p1y = Physics::scaleDown((float)luaL_checknumber(L, 2));
-	float p2x = Physics::scaleDown((float)luaL_checknumber(L, 3));
-	float p2y = Physics::scaleDown((float)luaL_checknumber(L, 4));
-	float maxFraction = (float)luaL_checknumber(L, 5);
-
 	b2RayCastInput input;
-	b2RayCastOutput output;
-	input.p1.Set(p1x, p1y);
-	input.p2.Set(p2x, p2y);
+	input.p1 = Physics::scaleDown(p1);
+	input.p2 = Physics::scaleDown(p2);
 	input.maxFraction = maxFraction;
-
-	if (lua_isnoneornil(L, 7))
-	{
-		throwIfFixtureNotValid();
-		int childIndex = (int) luaL_optinteger(L, 6, 1) - 1; // Convert from 1-based index
-		if (!fixture->RayCast(&output, input, childIndex))
-			return 0; // Nothing hit.
-	}
-	else
-	{
-		throwIfShapeNotValid();
-		float x = Physics::scaleDown((float)luaL_checknumber(L, 6));
-		float y = Physics::scaleDown((float)luaL_checknumber(L, 7));
-		float r = (float)luaL_checknumber(L, 8);
-		int childIndex = (int) luaL_optinteger(L, 9, 1) - 1; // Convert from 1-based index
-	
-		b2Transform transform(b2Vec2(x, y), b2Rot(r));
-		
-		if (!shape->RayCast(&output, input, transform, childIndex))
-			return 0; // No hit.
-	}
-
-	lua_pushnumber(L, output.normal.x);
-	lua_pushnumber(L, output.normal.y);
-	lua_pushnumber(L, output.fraction);
-	return 3;
+	return input;
 }
 
-int Shape::computeAABB(lua_State *L) const
-{
-	throwIfShapeNotValid();
-	float x = Physics::scaleDown((float)luaL_checknumber(L, 1));
-	float y = Physics::scaleDown((float)luaL_checknumber(L, 2));
-	float r = (float)luaL_checknumber(L, 3);
-	int childIndex = (int) luaL_optinteger(L, 4, 1) - 1; // Convert from 1-based index
-	b2Transform transform(b2Vec2(x, y), b2Rot(r));
-	b2AABB box;
-	shape->ComputeAABB(&box, transform, childIndex);
-	box = Physics::scaleUp(box);
-	lua_pushnumber(L, box.lowerBound.x);
-	lua_pushnumber(L, box.lowerBound.y);
-	lua_pushnumber(L, box.upperBound.x);
-	lua_pushnumber(L, box.upperBound.y);
-	return 4;
-}
-
-int Shape::computeMass(lua_State *L) const
-{
-	throwIfShapeNotValid();
-	float density = (float)luaL_checknumber(L, 1);
-	b2MassData data;
-	shape->ComputeMass(&data, density);
-	b2Vec2 center = Physics::scaleUp(data.center);
-	lua_pushnumber(L, center.x);
-	lua_pushnumber(L, center.y);
-	lua_pushnumber(L, data.mass);
-	lua_pushnumber(L, Physics::scaleUp(Physics::scaleUp(data.I)));
-	return 4;
-}
-
-int Shape::getBoundingBox(lua_State *L) const
+bool Shape::rayCast(b2RayCastOutput &output, b2Vec2 p1, b2Vec2 p2, float maxFraction, int childIndex) const
 {
 	throwIfFixtureNotValid();
-	int childIndex = (int) luaL_optinteger(L, 1, 1) - 1; // Convert from 1-based index
-	b2AABB box;
-	luax_catchexcept(L, [&]() { box = fixture->GetAABB(childIndex); });
-	box = Physics::scaleUp(box);
-	lua_pushnumber(L, box.lowerBound.x);
-	lua_pushnumber(L, box.lowerBound.y);
-	lua_pushnumber(L, box.upperBound.x);
-	lua_pushnumber(L, box.upperBound.y);
-	return 4;
+	throwIfChildNotValid(childIndex);
+	return fixture->RayCast(&output, getRayCastInput(p1, p2, maxFraction), childIndex);
 }
 
-int Shape::getMassData(lua_State *L) const
+bool Shape::rayCast(b2RayCastOutput &output, b2Vec2 p1, b2Vec2 p2, float maxFraction, float x, float y, float r, int childIndex) const
+{
+	throwIfChildNotValid(childIndex);
+	b2Transform transform(Physics::scaleDown(b2Vec2(x, y)), b2Rot(r));
+	return shape->RayCast(&output, getRayCastInput(p1, p2, maxFraction), transform, childIndex);
+}
+
+b2AABB Shape::computeAABB(float x, float y, float r, int childIndex) const
+{
+	throwIfChildNotValid(childIndex);
+	b2Transform transform(Physics::scaleDown(b2Vec2(x, y)), b2Rot(r));
+	b2AABB box;
+	shape->ComputeAABB(&box, transform, childIndex);
+	return Physics::scaleUp(box);
+}
+
+b2MassData Shape::computeMass(float density) const
+{
+	throwIfShapeNotValid();
+	b2MassData data;
+	shape->ComputeMass(&data, density);
+	data.center = Physics::scaleUp(data.center);
+	data.I = Physics::scaleUp(Physics::scaleUp(data.I));
+	return data;
+}
+
+b2AABB Shape::getBoundingBox(int childIndex) const
+{
+	throwIfFixtureNotValid();
+	throwIfChildNotValid(childIndex);
+	return Physics::scaleUp(fixture->GetAABB(childIndex));
+}
+
+b2MassData Shape::getMassData() const
 {
 	throwIfFixtureNotValid();
 	b2MassData data;
 	fixture->GetMassData(&data);
-	b2Vec2 center = Physics::scaleUp(data.center);
-	lua_pushnumber(L, center.x);
-	lua_pushnumber(L, center.y);
-	lua_pushnumber(L, data.mass);
-	lua_pushnumber(L, data.I);
-	return 4;
+	data.center = Physics::scaleUp(data.center);
+	data.I = Physics::scaleUp(Physics::scaleUp(data.I));
+	return data;
 }
 
 } // box2d

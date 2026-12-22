@@ -28,7 +28,6 @@
 #include "World.h"
 #include "Physics.h"
 
-
 namespace love
 {
 namespace physics
@@ -52,8 +51,6 @@ Joint::Joint(Body *body1, Body *body2)
 
 Joint::~Joint()
 {
-	if (ref)
-		delete ref;
 }
 
 Joint::Type Joint::getType() const
@@ -118,22 +115,19 @@ bool Joint::isValid() const
 	return joint != nullptr;
 }
 
-int Joint::getAnchors(lua_State *L)
+b2Vec2 Joint::getAnchorA() const
 {
-	lua_pushnumber(L, Physics::scaleUp(joint->GetAnchorA().x));
-	lua_pushnumber(L, Physics::scaleUp(joint->GetAnchorA().y));
-	lua_pushnumber(L, Physics::scaleUp(joint->GetAnchorB().x));
-	lua_pushnumber(L, Physics::scaleUp(joint->GetAnchorB().y));
-	return 4;
+	return Physics::scaleUp(joint->GetAnchorA());
 }
 
-int Joint::getReactionForce(lua_State *L)
+b2Vec2 Joint::getAnchorB() const
 {
-	float dt = (float)luaL_checknumber(L, 1);
-	b2Vec2 v = Physics::scaleUp(joint->GetReactionForce(dt));
-	lua_pushnumber(L, v.x);
-	lua_pushnumber(L, v.y);
-	return 2;
+	return Physics::scaleUp(joint->GetAnchorB());
+}
+
+b2Vec2 Joint::getReactionForce(float dt) const
+{
+	return Physics::scaleUp(joint->GetReactionForce(dt));
 }
 
 float Joint::getReactionTorque(float dt)
@@ -150,23 +144,26 @@ b2Joint *Joint::createJoint(b2JointDef *def)
 	return joint;
 }
 
-void Joint::destroyJoint(bool implicit)
+void Joint::destroyJoint()
 {
-	if (world->world->IsLocked())
-	{
-		// Called during time step. Save reference for destruction afterwards.
-		this->retain();
-		world->destructJoints.push_back(this);
-		return;
-	}
+	// Save reference for destruction at the end of the operation.
+	this->retain();
+	world->destructJoints.push_back(this);
 
+	if (!world->isBusy())
+		world->perform([]() {});
+}
+
+void Joint::destroyNow(bool implicit)
+{
 	if (!implicit && joint != nullptr)
+	{
+		world->destroyGears(joint);
 		world->world->DestroyJoint(joint);
+	}
 	joint = nullptr;
 
-	// Remove userdata reference to avoid it sticking around after GC
-	if (ref)
-		ref->unref();
+	world->discard(userData);
 
 	// Release the reference of the Box2D joint.
 	this->release();
@@ -180,28 +177,6 @@ bool Joint::isEnabled() const
 bool Joint::getCollideConnected() const
 {
 	return joint->GetCollideConnected();
-}
-
-int Joint::setUserData(lua_State *L)
-{
-	love::luax_assert_argc(L, 1, 1);
-
-	if(!ref)
-		ref = new Reference();
-
-	ref->ref(L);
-
-	return 0;
-}
-
-int Joint::getUserData(lua_State *L)
-{
-	if (ref != nullptr)
-		ref->push(L);
-	else
-		lua_pushnil(L);
-
-	return 1;
 }
 
 } // box2d

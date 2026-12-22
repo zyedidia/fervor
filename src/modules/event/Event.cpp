@@ -81,12 +81,14 @@ bool Event::poll(Message *&msg)
 
 void Event::clear()
 {
-	Lock lock(mutex);
-	while (!queue.empty())
+	// Destroying the messages can run other code, so it happens after unlocking.
+	std::deque<Message *> messages;
 	{
-		queue.front()->release();
-		queue.pop_front();
+		Lock lock(mutex);
+		messages.swap(queue);
 	}
+	for (Message *message : messages)
+		message->release();
 }
 
 void Event::setModalDrawData(const ModalDrawData &data)

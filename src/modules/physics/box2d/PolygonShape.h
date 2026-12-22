@@ -58,7 +58,7 @@ public:
 	 *
 	 * The result can be directly passed into love.graphics.polygon().
 	 **/
-	int getPoints(lua_State *L);
+	std::vector<b2Vec2> getPoints() const;
 
 	/**
 	 * Validate convexity.

@@ -43,6 +43,12 @@ public:
 	 **/
 	virtual VideoStream *newVideoStream(love::filesystem::File *file) = 0;
 
+	/**
+	 * Does the work of the module's thread. This only has an effect on platforms
+	 * without threads, where it should be called every frame.
+	 **/
+	virtual void update() {}
+
 protected:
 
 	Video(const char *name)

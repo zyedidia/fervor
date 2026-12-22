@@ -54,7 +54,8 @@ public:
 	 * Gets the ground anchors position in world
 	 * coordinates.
 	 **/
-	int getGroundAnchors(lua_State *L);
+	b2Vec2 getGroundAnchorA() const;
+	b2Vec2 getGroundAnchorB() const;
 
 	/**
 	 * Gets the current length of the segment attached to bodyA.

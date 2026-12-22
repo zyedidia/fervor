@@ -96,7 +96,7 @@ int SpriteBatch::add(Quad *quad, const Matrix4 &m, int index /*= -1*/)
 		return addLayer(quad->getLayer(), quad, m, index);
 
 	if (index < -1 || index >= size)
-		throw love::Exception("Invalid sprite index: %d", index + 1);
+		throw love::Exception("Invalid sprite index: %d", index);
 
 	if (index == -1 && next >= size)
 		setBufferSize(size * 2);
@@ -138,10 +138,10 @@ int SpriteBatch::addLayer(int layer, Quad *quad, const Matrix4 &m, int index)
 		throw love::Exception("addLayer can only be called on a SpriteBatch that uses an Array Texture.");
 
 	if (index < -1 || index >= size)
-		throw love::Exception("Invalid sprite index: %d", index + 1);
+		throw love::Exception("Invalid sprite index: %d", index);
 
 	if (layer < 0 || layer >= texture->getLayerCount())
-		throw love::Exception("Invalid layer: %d (Texture has %d layers)", layer + 1, texture->getLayerCount());
+		throw love::Exception("Invalid layer: %d (Texture has %d layers)", layer, texture->getLayerCount());
 
 	if (index == -1 && next >= size)
 		setBufferSize(size * 2);

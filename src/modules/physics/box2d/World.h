@@ -23,10 +23,13 @@
 
 // LOVE
 #include "common/Object.h"
-#include "common/runtime.h"
-#include "common/Reference.h"
+#include "common/int.h"
 
 // STD
+#include <any>
+#include <exception>
+#include <functional>
+#include <memory>
 #include <vector>
 #include <unordered_map>
 
@@ -69,61 +72,54 @@ public:
 
 	static love::Type type;
 
-	class ContactCallback
+	struct RayCastHit
 	{
-	public:
-		Reference *ref;
-		lua_State *L;
-		World *world;
-		ContactCallback(World *world);
-		~ContactCallback();
-		void process(b2Contact *contact, const b2ContactImpulse *impulse = NULL);
+		Shape *shape;
+		b2Vec2 point;
+		b2Vec2 normal;
+		float fraction;
 	};
 
-	class ContactFilter
+	typedef std::function<void(Shape *a, Shape *b, Contact *contact)> ContactFunction;
+	typedef std::function<void(Shape *a, Shape *b, Contact *contact, const b2ContactImpulse &impulse)> PostSolveFunction;
+	typedef std::function<bool(Shape *a, Shape *b)> FilterFunction;
+	typedef std::function<bool(Shape *shape)> QueryFunction;
+	typedef std::function<float(const RayCastHit &hit)> RayCastFunction;
+
+	struct Callbacks
 	{
-	public:
-		Reference *ref;
-		lua_State *L;
-		ContactFilter();
-		~ContactFilter();
-		bool process(Shape *a, Shape *b);
+		ContactFunction begin;
+		ContactFunction end;
+		ContactFunction preSolve;
+		PostSolveFunction postSolve;
 	};
 
 	class QueryCallback : public b2QueryCallback
 	{
 	public:
-		QueryCallback(lua_State *L, int idx);
-		virtual ~QueryCallback();
+		QueryCallback(const QueryFunction &function);
 		bool ReportFixture(b2Fixture *fixture) override;
 	private:
-		lua_State *L;
-		int funcidx;
-		int userargs;
+		const QueryFunction &function;
 	};
 
 	class CollectCallback : public b2QueryCallback
 	{
 	public:
-		CollectCallback(uint16 categoryMask, lua_State *L);
-		virtual ~CollectCallback();
+		CollectCallback(uint16 categoryMask);
 		bool ReportFixture(b2Fixture *fixture) override;
+		std::vector<Shape *> shapes;
 	private:
 		uint16 categoryMask;
-		lua_State *L;
-		int i = 1;
 	};
 
 	class RayCastCallback : public b2RayCastCallback
 	{
 	public:
-		RayCastCallback(lua_State *L, int idx);
-		virtual ~RayCastCallback();
+		RayCastCallback(const RayCastFunction &function);
 		float ReportFixture(b2Fixture *fixture, const b2Vec2 &point, const b2Vec2 &normal, float fraction) override;
 	private:
-		lua_State *L;
-		int funcidx;
-		int userargs;
+		const RayCastFunction &function;
 	};
 
 	class RayCastOneCallback : public b2RayCastCallback
@@ -171,6 +167,7 @@ public:
 	// From b2ContactListener
 	void BeginContact(b2Contact *contact);
 	void EndContact(b2Contact *contact);
+	void ContactDestroyed(b2Contact *contact);
 	void PreSolve(b2Contact *contact, const b2Manifold *oldManifold);
 	void PostSolve(b2Contact *contact, const b2ContactImpulse *impulse);
 
@@ -187,34 +184,15 @@ public:
 	bool isValid() const;
 
 	/**
-	 * Receives up to four Lua functions as arguments. Each function is
-	 * collision callback for the four events (in order): begin, end,
-	 * presolve and postsolve. The value "nil" is accepted if one or
-	 * more events are uninteresting.
+	 * Sets the functions called for the four collision events. Empty functions
+	 * are ignored.
 	 **/
-	int setCallbacks(lua_State *L);
+	void setCallbacks(const Callbacks &callbacks);
 
 	/**
-	 * Returns the functions previously set by setCallbacks.
+	 * Sets the function which decides whether two Shapes should collide.
 	 **/
-	int getCallbacks(lua_State *L);
-
-	/**
-	 * Updates the Lua thread/coroutine used when callbacks are executed in
-	 * the update method. This should be called in the same Lua function which
-	 * calls update().
-	 **/
-	void setCallbacksL(lua_State *L);
-
-	/**
-	 * Sets the ContactFilter callback.
-	 **/
-	int setContactFilter(lua_State *L);
-
-	/**
-	 * Gets the ContactFilter callback.
-	 **/
-	int getContactFilter(lua_State *L);
+	void setContactFilter(const FilterFunction &filter);
 
 	/**
 	 * Sets the current gravity of the World.
@@ -228,7 +206,7 @@ public:
 	 * @returns Gravity in the x-direction.
 	 * @returns Gravity in the y-direction.
 	 **/
-	int getGravity(lua_State *L);
+	b2Vec2 getGravity() const;
 
 	/**
 	 * Translate the world origin.
@@ -278,19 +256,20 @@ public:
 	 * Get an array of all the Bodies in the World.
 	 * @return An array of Bodies.
 	 **/
-	int getBodies(lua_State *L) const;
+	std::vector<Body *> getBodies() const;
 
 	/**
 	 * Get an array of all the Joints in the World.
 	 * @return An array of Joints.
 	 **/
-	int getJoints(lua_State *L) const;
+	std::vector<Joint *> getJoints() const;
 
 	/**
 	 * Get an array of all the Contacts in the World.
 	 * @return An array of Contacts.
 	 **/
-	int getContacts(lua_State *L);
+	std::vector<StrongRef<Contact>> getContacts();
+	StrongRef<Contact> getContact(b2Contact *contact);
 
 	/**
 	 * Gets the ground body.
@@ -301,31 +280,66 @@ public:
 	/**
 	 * Calls a callback on all Shapes that overlap a given bounding box.
 	 **/
-	int queryShapesInArea(lua_State *L);
+	void queryShapesInArea(const b2AABB &box, const QueryFunction &function);
 
 	/**
 	 * Gets all Shapes that overlap a given bounding box.
 	 **/
-	int getShapesInArea(lua_State *L);
+	std::vector<Shape *> getShapesInArea(const b2AABB &box, uint16 categoryMask);
 
 	/**
 	 * Raycasts the World for all Fixtures in the path of the ray.
 	 **/
-	int rayCast(lua_State *L);
+	void rayCast(b2Vec2 p1, b2Vec2 p2, const RayCastFunction &function);
 
-	int rayCastAny(lua_State *L);
-	int rayCastClosest(lua_State *L);
+	/**
+	 * Raycasts the World for a single Shape, which is the closest one unless
+	 * any is true.
+	 **/
+	bool rayCastOne(b2Vec2 p1, b2Vec2 p2, uint16 categoryMask, bool any, RayCastHit &hit);
 
 	/**
 	 * Destroy this world.
 	 **/
 	void destroy();
 
+	/**
+	 * Runs an operation of Box2D that can call user code. Objects that are
+	 * destroyed by user code stay alive until the outermost operation is done.
+	 * Exceptions from contact callbacks are also thrown at that point, so that
+	 * they do not interrupt Box2D.
+	 * @param lock Whether objects cannot be created during the operation.
+	 **/
+	void perform(const std::function<void()> &operation, bool lock = true);
+
+	/**
+	 * Destroys the gear joints that depend on a Box2D joint or body, which has to
+	 * happen before it is destroyed.
+	 **/
+	void destroyGears(b2Joint *joint);
+	void destroyGears(b2Body *body);
+
+	/**
+	 * Returns whether an operation is active.
+	 **/
+	bool isBusy() const { return activeOperations > 0; }
+
+	/**
+	 * Keeps the user data of a destroyed object until the active operation is
+	 * done, because destroying it can run code that uses the World.
+	 **/
+	void discard(std::any &data);
+
 	void registerObject(void *b2object, love::Object *object);
 	void unregisterObject(void *b2object);
 	love::Object *findObject(void *b2object) const;
 
 private:
+
+	void destroyNow();
+	void abandon();
+	void processDestructions();
+	void processContact(ContactFunction Callbacks::*function, b2Contact *contact);
 
 	// Pointer to the Box2D world.
 	b2World *world;
@@ -339,9 +353,15 @@ private:
 	std::vector<Joint *> destructJoints;
 	bool destructWorld;
 
-	// Contact callbacks.
-	ContactCallback begin, end, presolve, postsolve;
-	ContactFilter filter;
+	int activeOperations = 0;
+	int lockingOperations = 0;
+	std::vector<std::any> discardedUserData;
+	std::exception_ptr callbackError;
+
+	// Contact callbacks. They are shared with the functions that call them, since
+	// they can be replaced during a call.
+	std::shared_ptr<const Callbacks> callbacks;
+	std::shared_ptr<const FilterFunction> filter;
 
 	std::unordered_map<void *, love::Object *> box2dObjectMap;
 

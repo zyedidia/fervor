@@ -32,6 +32,7 @@
 #include "box2d/b2_draw.h"
 #include "box2d/b2_edge_shape.h"
 #include "box2d/b2_fixture.h"
+#include "box2d/b2_gear_joint.h"
 #include "box2d/b2_polygon_shape.h"
 #include "box2d/b2_pulley_joint.h"
 #include "box2d/b2_time_of_impact.h"
@@ -481,6 +482,12 @@ void b2World::Solve(const b2TimeStep& step)
 					continue;
 				}
 
+				// Contacts of former sensors have no points until they are updated.
+				if (contact->GetManifold()->pointCount == 0)
+				{
+					continue;
+				}
+
 				// Skip sensors.
 				bool sensorA = contact->m_fixtureA->m_isSensor;
 				bool sensorB = contact->m_fixtureB->m_isSensor;
@@ -519,6 +526,17 @@ void b2World::Solve(const b2TimeStep& step)
 				if (other->IsEnabled() == false)
 				{
 					continue;
+				}
+
+				// Gear joints also use the first bodies of their joints.
+				if (je->joint->GetType() == e_gearJoint)
+				{
+					b2GearJoint* gear = (b2GearJoint*)je->joint;
+					if (gear->GetJoint1()->GetBodyA()->IsEnabled() == false ||
+						gear->GetJoint2()->GetBodyA()->IsEnabled() == false)
+					{
+						continue;
+					}
 				}
 
 				island.Add(je->joint);
@@ -745,7 +763,7 @@ void b2World::SolveTOI(const b2TimeStep& step)
 		++minContact->m_toiCount;
 
 		// Is the contact solid?
-		if (minContact->IsEnabled() == false || minContact->IsTouching() == false)
+		if (minContact->IsEnabled() == false || minContact->IsTouching() == false || minContact->GetManifold()->pointCount == 0)
 		{
 			// Restore the sweeps.
 			minContact->SetEnabled(false);
@@ -831,7 +849,7 @@ void b2World::SolveTOI(const b2TimeStep& step)
 					}
 
 					// Are there contact points?
-					if (contact->IsTouching() == false)
+					if (contact->IsTouching() == false || contact->GetManifold()->pointCount == 0)
 					{
 						other->m_sweep = backup;
 						other->SynchronizeTransform();

@@ -40,8 +40,8 @@
 #	include <windows.h>
 #	include <direct.h>
 #	include <initguid.h>
-#	include <Shlobj.h>
-#	include <Knownfolders.h>
+#	include <shlobj.h>
+#	include <knownfolders.h>
 #else
 #	include <sys/param.h>
 #	include <unistd.h>
@@ -706,7 +706,7 @@ std::string Filesystem::getFullCommonPath(CommonPath path)
 		break;
 	}
 
-#elif defined(LOVE_LINUX)
+#elif defined(LOVE_LINUX) || defined(LOVE_EMSCRIPTEN)
 
 	const char *xdgdir = nullptr;
 

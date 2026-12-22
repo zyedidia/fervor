@@ -258,7 +258,7 @@ void OpenGL::setupContext()
 	setEnableState(ENABLE_SCISSOR_TEST, state.enableState[ENABLE_SCISSOR_TEST]);
 	setEnableState(ENABLE_FACE_CULL, state.enableState[ENABLE_FACE_CULL]);
 
-	if (!bugs.brokenSRGB)
+	if (!bugs.brokenSRGB && (GLAD_VERSION_1_0 || GLAD_EXT_sRGB_write_control))
 		setEnableState(ENABLE_FRAMEBUFFER_SRGB, state.enableState[ENABLE_FRAMEBUFFER_SRGB]);
 	else
 		state.enableState[ENABLE_FRAMEBUFFER_SRGB] = false;
@@ -2024,7 +2024,10 @@ uint32 OpenGL::getPixelFormatUsageFlags(PixelFormat pixelformat)
 		break;
 
 	case PIXELFORMAT_LA8_UNORM:
+#ifndef LOVE_EMSCRIPTEN
+		// WebGL does not support the swizzling that this format needs.
 		flags |= commonsample;
+#endif
 		break;
 
 	case PIXELFORMAT_RGBA4_UNORM:
@@ -2263,7 +2266,7 @@ const char *OpenGL::debugSourceString(GLenum source)
 	case GL_DEBUG_SOURCE_THIRD_PARTY:
 		return "external";
 	case GL_DEBUG_SOURCE_APPLICATION:
-		return "LOVE";
+		return "Fervor";
 	case GL_DEBUG_SOURCE_OTHER:
 		return "other";
 	default:

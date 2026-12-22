@@ -269,7 +269,7 @@ public:
 	 * @return The distance between them, and the two points closest
 	 *         to each other.
 	 **/
-	int getDistance(lua_State *L);
+	float getDistance(Shape *shapeA, Shape *shapeB, b2Vec2 &pointA, b2Vec2 &pointB);
 
 	/**
 	 * Sets the number of pixels in one meter.

@@ -75,18 +75,11 @@ b2Vec2 EdgeShape::getPreviousVertex() const
 	return Physics::scaleUp(e->m_vertex0);
 }
 
-int EdgeShape::getPoints(lua_State *L)
+std::vector<b2Vec2> EdgeShape::getPoints() const
 {
 	throwIfShapeNotValid();
 	b2EdgeShape *e = (b2EdgeShape *)shape;
-	b2Vec2 v1 = Physics::scaleUp(e->m_vertex1);
-	b2Vec2 v2 = Physics::scaleUp(e->m_vertex2);
-	lua_pushnumber(L, v1.x);
-	lua_pushnumber(L, v1.y);
-	lua_pushnumber(L, v2.x);
-	lua_pushnumber(L, v2.y);
-	return 4;
-
+	return { Physics::scaleUp(e->m_vertex1), Physics::scaleUp(e->m_vertex2) };
 }
 
 } // box2d

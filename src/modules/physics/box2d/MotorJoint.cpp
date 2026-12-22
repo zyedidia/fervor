@@ -66,11 +66,9 @@ void MotorJoint::setLinearOffset(float x, float y)
 	joint->SetLinearOffset(Physics::scaleDown(b2Vec2(x, y)));
 }
 
-int MotorJoint::getLinearOffset(lua_State *L) const
+b2Vec2 MotorJoint::getLinearOffset() const
 {
-	lua_pushnumber(L, Physics::scaleUp(joint->GetLinearOffset().x));
-	lua_pushnumber(L, Physics::scaleUp(joint->GetLinearOffset().y));
-	return 2;
+	return Physics::scaleUp(joint->GetLinearOffset());
 }
 
 void MotorJoint::setAngularOffset(float angularOffset)

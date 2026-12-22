@@ -116,13 +116,11 @@ float WheelJoint::getDamping() const
 	return joint->GetDamping();
 }
 
-int WheelJoint::getAxis(lua_State *L)
+b2Vec2 WheelJoint::getAxis() const
 {
 	b2Vec2 axis = joint->GetLocalAxisA();
 	getBodyA()->getWorldVector(axis.x, axis.y, axis.x, axis.y);
-	lua_pushnumber(L, axis.x);
-	lua_pushnumber(L, axis.y);
-	return 2;
+	return axis;
 }
 
 } // box2d

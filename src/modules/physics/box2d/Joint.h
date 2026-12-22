@@ -22,11 +22,13 @@
 #define LOVE_PHYSICS_BOX2D_JOINT_H
 
 // LOVE
-#include "common/runtime.h"
 #include "physics/Joint.h"
 
 // Box2D
 #include <box2d/Box2D.h>
+
+// STD
+#include <any>
 
 namespace love
 {
@@ -81,12 +83,13 @@ public:
 	 * Gets the anchor positions of the Joint in world
 	 * coordinates. This is useful for debugdrawing the joint.
 	 **/
-	int getAnchors(lua_State *L);
+	b2Vec2 getAnchorA() const;
+	b2Vec2 getAnchorB() const;
 
 	/**
 	 * Gets the reaction force on body2 at the joint anchor.
 	 **/
-	int getReactionForce(lua_State *L);
+	b2Vec2 getReactionForce(float dt) const;
 
 	/**
 	 * Gets the reaction torque on body2.
@@ -98,15 +101,10 @@ public:
 	bool getCollideConnected() const;
 
 	/**
-	 * This function stores an in-C reference to arbitrary Lua data in the Box2D
-	 * Joint object.
+	 * Arbitrary data attached to this object.
 	 **/
-	int setUserData(lua_State *L);
-
-	/**
-	 * Gets the data set with setUserData. If no data is set, nil is returned.
-	 **/
-	int getUserData(lua_State *L);
+	void setUserData(std::any &data) { userData.swap(data); }
+	const std::any &getUserData() const { return userData; }
 
 	/**
 	 * Joints require pointers to a Box2D joint objects at
@@ -118,7 +116,8 @@ public:
 	 * Destroys the joint. This function was created just to
 	 * get some cinsistency.
 	 **/
-	void destroyJoint(bool implicit = false);
+	void destroyJoint();
+	void destroyNow(bool implicit = false);
 
 protected:
 
@@ -130,8 +129,7 @@ protected:
 
 	World *world;
 
-	// Reference to arbitrary data.
-	Reference* ref = nullptr;
+	std::any userData;
 
 private:
 

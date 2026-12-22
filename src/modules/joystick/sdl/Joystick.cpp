@@ -578,7 +578,7 @@ void Joystick::setSensorEnabled(Sensor::SensorType type, bool enabled)
 		throw love::Exception("Could not open \"%s\" SDL gamepad sensor (%s)", name, SDL_GetError());
 	}
 #else
-	throw love::Exception("Compiled version of LOVE does not support gamepad sensor");
+	throw love::Exception("Compiled version of Fervor does not support gamepad sensor");
 #endif
 }
 
@@ -610,7 +610,7 @@ std::vector<float> Joystick::getSensorData(Sensor::SensorType type) const
 
 	return data;
 #else
-	throw love::Exception("Compiled version of LOVE does not support gamepad sensor");
+	throw love::Exception("Compiled version of Fervor does not support gamepad sensor");
 #endif
 }
 

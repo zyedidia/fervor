@@ -146,10 +146,10 @@ Graphics::Graphics()
 
 	VkApplicationInfo appInfo{};
 	appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-	appInfo.pApplicationName = "LOVE";
+	appInfo.pApplicationName = SDL_GetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING);
 	appInfo.applicationVersion = VK_MAKE_API_VERSION(0, 1, 0, 0);	// get this version from somewhere else?
-	appInfo.pEngineName = "LOVE Game Framework";
-	appInfo.engineVersion = VK_MAKE_API_VERSION(0, VERSION_MAJOR, VERSION_MINOR, VERSION_REV);
+	appInfo.pEngineName = "Fervor";
+	appInfo.engineVersion = VK_MAKE_API_VERSION(0, FERVOR_VERSION_MAJOR, FERVOR_VERSION_MINOR, FERVOR_VERSION_PATCH);
 	appInfo.apiVersion = VK_API_VERSION_1_3;
 
 	VkInstanceCreateInfo createInfo{};
@@ -669,12 +669,15 @@ void Graphics::present(void *screenshotCallbackdata)
 
 	if (screenshotImageData)
 	{
-		for (int i = 0; i < pendingScreenshotCallbacks.size(); i++)
+		// Callbacks can request screenshots of the next frame.
+		std::vector<ScreenshotInfo> screenshotCallbacks;
+		screenshotCallbacks.swap(pendingScreenshotCallbacks);
+
+		for (int i = 0; i < screenshotCallbacks.size(); i++)
 		{
-			const auto &info = pendingScreenshotCallbacks[i];
+			const auto &info = screenshotCallbacks[i];
 			info.callback(&info, screenshotImageData, screenshotCallbackdata);
 		}
-		pendingScreenshotCallbacks.clear();
 	}
 }
 
@@ -1742,7 +1745,7 @@ void Graphics::pickPhysicalDevice()
 		depthStencilPixelFormat = PIXELFORMAT_DEPTH24_UNORM_STENCIL8;
 		break;
 	default:
-		throw love::Exception("Failed to convert vulkan depth/stencil swapchain pixel format %d to love PixelFormat.", depthStencilFormat);
+		throw love::Exception("Failed to convert vulkan depth/stencil swapchain pixel format %d to a PixelFormat.", depthStencilFormat);
 		break;
 	}
 }
@@ -1806,7 +1809,7 @@ int Graphics::rateDeviceSuitability(VkPhysicalDevice device, bool querySwapChain
 
 	if (deviceProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU)
 	{
-		if (!SDL_GetHintBoolean("LOVE_GRAPHICS_VULKAN_ALLOW_SOFTWARE", false))
+		if (!SDL_GetHintBoolean("FERVOR_GRAPHICS_VULKAN_ALLOW_SOFTWARE", false))
 			score = 0;
 	}
 
@@ -2259,7 +2262,7 @@ void Graphics::createSwapChain()
 		swapChainPixelFormat = PIXELFORMAT_RGBA8_UNORM;
 		break;
 	default:
-		throw love::Exception("Failed to convert vulkan depth/stencil swapchain image format %d to love PixelFormat.", swapChainImageFormat);
+		throw love::Exception("Failed to convert vulkan depth/stencil swapchain image format %d to a PixelFormat.", swapChainImageFormat);
 		break;
 	}
 }

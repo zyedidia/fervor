@@ -225,6 +225,8 @@ Buffer::Buffer(Graphics *gfx, const Settings &settings, const std::vector<DataDe
 	if (size != 0)
 	{
 		size_t remainder = size % stride;
+		if (remainder > 0 && settings.wholeElements)
+			throw love::Exception("Data size (%d bytes) must be a multiple of the size of an element (%d bytes).", (int) size, (int) stride);
 		if (remainder > 0)
 			size += stride - remainder;
 		arraylength = size / stride;

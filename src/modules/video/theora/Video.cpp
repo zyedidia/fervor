@@ -52,8 +52,15 @@ VideoStream *Video::newVideoStream(love::filesystem::File *file)
 	return stream;
 }
 
+void Video::update()
+{
+	if (!workerThread->isRunning())
+		workerThread->updateStreams();
+}
+
 Worker::Worker()
 	: stopping(false)
+	, lastFrame(love::timer::Timer::getTime())
 {
 	threadName = "VideoWorker";
 }
@@ -83,7 +90,7 @@ void Worker::stop()
 
 void Worker::threadFunction()
 {
-	double lastFrame = love::timer::Timer::getTime();
+	lastFrame = love::timer::Timer::getTime();
 
 	while (true)
 	{
@@ -100,22 +107,27 @@ void Worker::threadFunction()
 		if (stopping)
 			return;
 
-		double curFrame = love::timer::Timer::getTime();
-		double dt = curFrame-lastFrame;
-		lastFrame = curFrame;
+		updateStreams();
+	}
+}
 
-		for (auto it = streams.begin(); it != streams.end(); ++it)
+void Worker::updateStreams()
+{
+	double curFrame = love::timer::Timer::getTime();
+	double dt = curFrame-lastFrame;
+	lastFrame = curFrame;
+
+	for (auto it = streams.begin(); it != streams.end(); ++it)
+	{
+		TheoraVideoStream *stream = *it;
+		if (stream->getReferenceCount() == 1)
 		{
-			TheoraVideoStream *stream = *it;
-			if (stream->getReferenceCount() == 1)
-			{
-				// We're the only ones left
-				streams.erase(it);
-				break;
-			}
-
-			stream->threadedFillBackBuffer(dt);
+			// We're the only ones left
+			streams.erase(it);
+			break;
 		}
+
+		stream->threadedFillBackBuffer(dt);
 	}
 }
 

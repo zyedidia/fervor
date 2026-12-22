@@ -30,6 +30,13 @@
 #include "common/ios.h"
 #endif
 
+#ifdef LOVE_EMSCRIPTEN
+// Emscripten's headers do not declare these.
+#define ALC_APIENTRY
+typedef ALCboolean (*LPALCRESETDEVICESOFT)(ALCdevice *device, const ALCint *attribs);
+typedef const ALCchar *(*LPALCGETSTRINGISOFT)(ALCdevice *device, ALCenum paramName, ALCsizei index);
+#endif
+
 namespace love
 {
 namespace audio
@@ -70,6 +77,12 @@ void Audio::PoolThread::setFinish()
 {
 	thread::Lock lock(mutex);
 	finish = true;
+}
+
+void Audio::update()
+{
+	if (!poolThread->isRunning())
+		pool->update();
 }
 
 ALenum Audio::getFormat(int bitDepth, int channels)

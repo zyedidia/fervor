@@ -66,6 +66,11 @@ bool FenceSync::cpuWait()
 	if (sync == 0)
 		return false;
 
+#ifdef LOVE_EMSCRIPTEN
+	// Browsers only update the status of fences between frames, so waiting for
+	// one would never end. Functions that read data wait on their own.
+	glFinish();
+#else
 	GLbitfield flags = 0;
 	GLuint64 duration = 0;
 
@@ -82,6 +87,7 @@ bool FenceSync::cpuWait()
 		flags = GL_SYNC_FLUSH_COMMANDS_BIT;
 		duration = 1000000000; // 1 second in nanoseconds.
 	}
+#endif
 
 	cleanup();
 

@@ -293,6 +293,12 @@ public:
 	static bool setMixWithSystem(bool mix);
 
 	/**
+	 * Does the work of the module's thread. This only has an effect on platforms
+	 * without threads, where it should be called every frame.
+	 **/
+	virtual void update() {}
+
+	/**
 	 * Pause/resume audio context
 	 */
 	virtual void pauseContext() = 0;

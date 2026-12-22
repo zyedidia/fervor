@@ -62,8 +62,12 @@ bool Channel::supply(const Variant &var)
 
 bool Channel::supply(const Variant &var, double timeout)
 {
+	return waitForRead(push(var), timeout);
+}
+
+bool Channel::waitForRead(uint64 id, double timeout)
+{
 	Lock l(mutex);
-	uint64 id = push(var);
 
 	while (timeout >= 0)
 	{
@@ -150,14 +154,15 @@ bool Channel::hasRead(uint64 id) const
 
 void Channel::clear()
 {
+	// Destroying the values can run other code, so it happens after unlocking.
+	std::queue<Variant> values;
 	Lock l(mutex);
 
 	// We're already empty.
 	if (queue.empty())
 		return;
 
-	while (!queue.empty())
-		queue.pop();
+	values.swap(queue);
 
 	// Finish all the supply waits
 	received = sent;

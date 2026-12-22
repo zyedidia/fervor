@@ -147,13 +147,6 @@ float RevoluteJoint::getUpperLimit() const
 	return joint->GetUpperLimit();
 }
 
-int RevoluteJoint::getLimits(lua_State *L)
-{
-	lua_pushnumber(L, joint->GetLowerLimit());
-	lua_pushnumber(L, joint->GetUpperLimit());
-	return 2;
-}
-
 float RevoluteJoint::getReferenceAngle() const
 {
 	return joint->GetReferenceAngle();

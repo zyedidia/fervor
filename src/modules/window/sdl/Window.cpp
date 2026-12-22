@@ -52,7 +52,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <dwmapi.h>
-#include <VersionHelpers.h>
+#include <versionhelpers.h>
 #elif defined(LOVE_MACOS)
 #include "common/macos.h"
 #endif
@@ -98,7 +98,7 @@ Window::Window()
 #ifdef LOVE_WINDOWS
 	// Turned off by default, because it (ironically) causes stuttering issues
 	// on some setups. More investigation is needed before enabling it.
-	canUseDwmFlush = SDL_GetHintBoolean("LOVE_GRAPHICS_VSYNC_DWM", false);
+	canUseDwmFlush = SDL_GetHintBoolean("FERVOR_GRAPHICS_VSYNC_DWM", false);
 #endif
 
 	dialogEventId = SDL_RegisterEvents(1);
@@ -242,14 +242,14 @@ std::vector<Window::ContextAttribs> Window::getContextAttribsList() const
 		}
 	}
 
-	const char *gleshint = SDL_GetHint("LOVE_GRAPHICS_USE_OPENGLES");
+	const char *gleshint = SDL_GetHint("FERVOR_GRAPHICS_USE_OPENGLES");
 	if (gleshint != nullptr)
 		preferGLES = (gleshint != nullptr && gleshint[0] != '0');
 
 	// Do we want a debug context?
 	bool debug = love::graphics::isDebugEnabled();
 
-	const char *preferGL3hint = SDL_GetHint("LOVE_GRAPHICS_USE_GL3");
+	const char *preferGL3hint = SDL_GetHint("FERVOR_GRAPHICS_USE_GL3");
 	bool preferGL3 = (preferGL3hint != nullptr && preferGL3hint[0] != '0');
 
 	std::vector<ContextAttribs> glcontexts =
@@ -477,7 +477,7 @@ bool Window::setWindow(int width, int height, WindowSettings *settings)
 		graphics.set(Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS));
 
 	if (graphics.get() && graphics->isRenderTargetActive())
-		throw love::Exception("love.window.setMode cannot be called while a render target is active in love.graphics.");
+		throw love::Exception("fervor::window::setMode cannot be called while a render target is active in fervor::graphics.");
 
 	auto renderer = graphics != nullptr ? graphics->getRenderer() : graphics::RENDERER_NONE;
 
@@ -813,7 +813,7 @@ void Window::close(bool allowExceptions)
 	if (graphics.get())
 	{
 		if (allowExceptions && graphics->isRenderTargetActive())
-			throw love::Exception("love.window.close cannot be called while a render target is active in love.graphics.");
+			throw love::Exception("fervor::window::close cannot be called while a render target is active in fervor::graphics.");
 
 		graphics->unSetMode();
 	}
@@ -851,7 +851,7 @@ bool Window::setFullscreen(bool fullscreen, FullscreenType fstype)
 		return false;
 
 	if (graphics.get() && graphics->isRenderTargetActive())
-		throw love::Exception("love.window.setFullscreen cannot be called while a render target is active in love.graphics.");
+		throw love::Exception("fervor::window::setFullscreen cannot be called while a render target is active in fervor::graphics.");
 
 	WindowSettings newsettings = settings;
 	newsettings.fullscreen = fullscreen;
@@ -904,7 +904,7 @@ const char *Window::getDisplayName(int displayindex) const
 	const char *name = SDL_GetDisplayName(GetSDLDisplayIDForIndex(displayindex));
 
 	if (name == nullptr)
-		throw love::Exception("Invalid display index: %d", displayindex + 1);
+		throw love::Exception("Invalid display index: %d", displayindex);
 
 	return name;
 }

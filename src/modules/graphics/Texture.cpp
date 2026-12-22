@@ -559,7 +559,7 @@ void Texture::drawLayer(Graphics *gfx, int layer, Quad *q, const Matrix4 &m)
 		throw love::Exception("drawLayer can only be used with Array Textures.");
 
 	if (layer < 0 || layer >= layers)
-		throw love::Exception("Invalid layer: %d (Texture has %d layers)", layer + 1, layers);
+		throw love::Exception("Invalid layer: %d (Texture has %d layers)", layer, layers);
 
 	Color32 c = toColor32(gfx->getColor());
 
@@ -626,13 +626,13 @@ void Texture::replacePixels(love::image::ImageDataBase *d, int slice, int mipmap
 		throw love::Exception("Pixel formats must match.");
 
 	if (mipmap < 0 || mipmap >= getMipmapCount())
-		throw love::Exception("Invalid texture mipmap index %d.", mipmap + 1);
+		throw love::Exception("Invalid texture mipmap index %d.", mipmap);
 
 	if (slice < 0 || (texType == TEXTURE_CUBE && slice >= 6)
 		|| (texType == TEXTURE_VOLUME && slice >= getDepth(mipmap))
 		|| (texType == TEXTURE_2D_ARRAY && slice >= getLayerCount()))
 	{
-		throw love::Exception("Invalid texture slice index %d.", slice + 1);
+		throw love::Exception("Invalid texture slice index %d.", slice);
 	}
 
 	Rect rect = {x, y, d->getWidth(), d->getHeight()};
@@ -1062,7 +1062,7 @@ bool Texture::Slices::validate() const
 			slicecount = getSliceCount(mip);
 
 			if (slicecount != mipslices)
-				throw love::Exception("Invalid number of image data layers in mipmap level %d (expected %d, got %d)", mip+1, mipslices, slicecount);
+				throw love::Exception("Invalid number of image data layers in mipmap level %d (expected %d, got %d)", mip, mipslices, slicecount);
 		}
 
 		for (int slice = 0; slice < slicecount; slice++)
@@ -1070,7 +1070,7 @@ bool Texture::Slices::validate() const
 			auto slicedata = get(slice, mip);
 
 			if (slicedata == nullptr)
-				throw love::Exception("Missing image data (slice %d, mipmap level %d)", slice+1, mip+1);
+				throw love::Exception("Missing image data (slice %d, mipmap level %d)", slice, mip);
 
 			int realw = slicedata->getWidth();
 			int realh = slicedata->getHeight();
@@ -1079,10 +1079,10 @@ bool Texture::Slices::validate() const
 				throw love::Exception("All texture layers must have the same mipmap count.");
 
 			if (mipw != realw)
-				throw love::Exception("Width of image data (slice %d, mipmap level %d) is incorrect (expected %d, got %d)", slice+1, mip+1, mipw, realw);
+				throw love::Exception("Width of image data (slice %d, mipmap level %d) is incorrect (expected %d, got %d)", slice, mip, mipw, realw);
 
 			if (miph != realh)
-				throw love::Exception("Height of image data (slice %d, mipmap level %d) is incorrect (expected %d, got %d)", slice+1, mip+1, miph, realh);
+				throw love::Exception("Height of image data (slice %d, mipmap level %d) is incorrect (expected %d, got %d)", slice, mip, miph, realh);
 
 			if (format != slicedata->getFormat())
 				throw love::Exception("All texture slices and mipmaps must have the same pixel format.");

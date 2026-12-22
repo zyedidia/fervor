@@ -132,13 +132,6 @@ public:
 	float getUpperLimit() const;
 
 	/**
-	 * Gets the limits in degrees.
-	 * @returns The lower limit.
-	 * @returns The upper limit.
-	 **/
-	int getLimits(lua_State *L);
-
-	/**
 	 * Gets the reference angle.
 	 **/
 	float getReferenceAngle() const;

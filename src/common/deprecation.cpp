@@ -69,7 +69,7 @@ void deinitDeprecation()
 static void printDeprecationNotice(const DeprecationInfo &info)
 {
 	std::string notice = getDeprecationNotice(info, true);
-	printf("LOVE - Warning: %s\n", notice.c_str());
+	printf("Fervor - Warning: %s\n", notice.c_str());
 }
 
 void setDeprecationOutputEnabled(bool enable)

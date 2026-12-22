@@ -23,6 +23,7 @@
 
 // C
 #include <cstring>
+#include <new>
 
 // SDL
 #include <SDL3/SDL_iostream.h>

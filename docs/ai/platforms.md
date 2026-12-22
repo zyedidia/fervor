@@ -1,0 +1,39 @@
+# Platforms
+
+| Platform | Renderers | Engine library |
+| --- | --- | --- |
+| Linux | OpenGL, OpenGL ES, Vulkan | `libfervor.so`, `libopenal.so` |
+| Windows | OpenGL, Vulkan | `fervor.dll`, `OpenAL32.dll` |
+| macOS | Metal, OpenGL | `libfervor.dylib`, `libopenal.dylib` |
+| Web | WebGL 2 | `libfervor.a` with its dependencies |
+
+OpenAL Soft is a separate shared library because of its LGPL license.
+
+`cmake --install` creates a package that games use with `find_package(fervor)`
+and `fervor_add_game`.
+
+## Web
+
+Build with Emscripten 4.0.22, for example `emcmake cmake -B build-web`. Games
+must use a compatible Emscripten version, because the library is static.
+
+- Assets are packaged into the page and mounted at `/assets`.
+- Saves are stored in IndexedDB. `cmake/web/pre.js` loads them before the game
+  starts, and changes are stored automatically.
+- `run` returns to the browser between frames, so the state of the engine is on
+  the heap and code after `run` in `main` does not run at the usual time.
+- Threads are off by default, since they need a page with the headers
+  `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp`. `FERVOR_WEB_THREADS` turns them
+  on. `thread::isSupported` tells whether they are available.
+- WebGL 2 has no compute shaders, storage buffers or wireframe mode. It cannot
+  map buffers, and does not signal fences until the game returns to the browser.
+
+## Tests
+
+- `ctest` runs one process per module and needs a display, such as Xvfb.
+- `FERVOR_TEST_RENDERER` selects a renderer (`opengl`, `vulkan` or `metal`).
+  `FERVOR_GRAPHICS_USE_OPENGLES=1` selects OpenGL ES.
+- `FERVOR_TEST_HEADLESS=1` runs without a window. Only the modules that do not
+  need one can be tested this way.
+- `testing/web.py <directory>` runs the web build in headless Chromium.

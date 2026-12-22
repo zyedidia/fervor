@@ -46,6 +46,7 @@ public:
 	uint64 push(const Variant &var);
 	bool supply(const Variant &var); // blocking push
 	bool supply(const Variant &var, double timeout);
+	bool waitForRead(uint64 id, double timeout);
 	bool pop(Variant *var);
 	bool demand(Variant *var); // blocking pop
 	bool demand(Variant *var, double timeout); // blocking pop

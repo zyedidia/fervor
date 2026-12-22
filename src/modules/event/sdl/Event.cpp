@@ -126,7 +126,7 @@ Event::~Event()
 
 void Event::pump(float waitTimeout)
 {
-	exceptionIfInRenderPass("love.event.pump");
+	exceptionIfInRenderPass("fervor::event::pump");
 
 	bool shouldPoll = false;
 
@@ -210,7 +210,7 @@ void Event::pump(float waitTimeout)
 
 Message *Event::wait()
 {
-	exceptionIfInRenderPass("love.event.wait");
+	exceptionIfInRenderPass("fervor::event::wait");
 
 	SDL_Event e;
 
@@ -222,7 +222,7 @@ Message *Event::wait()
 
 void Event::clear()
 {
-	exceptionIfInRenderPass("love.event.clear");
+	exceptionIfInRenderPass("fervor::event::clear");
 
 	SDL_Event e;
 
@@ -247,7 +247,7 @@ void Event::exceptionIfInRenderPass(const char *name)
 	// is active.
 	auto gfx = Module::getInstance<graphics::Graphics>(Module::M_GRAPHICS);
 	if (gfx != nullptr && gfx->isRenderTargetActive())
-		throw love::Exception("%s cannot be called while a render target is active in love.graphics.", name);
+		throw love::Exception("%s cannot be called while a render target is active in fervor::graphics.", name);
 }
 
 Message *Event::convert(const SDL_Event &e)

@@ -51,6 +51,7 @@ private:
 	bool running;
 	SDL_Thread *thread;
 	Mutex mutex;
+	Mutex joinMutex;
 
 	static int thread_runner(void *data);
 

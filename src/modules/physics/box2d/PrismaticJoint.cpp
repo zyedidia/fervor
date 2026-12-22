@@ -147,20 +147,11 @@ float PrismaticJoint::getUpperLimit() const
 	return Physics::scaleUp(joint->GetUpperLimit());
 }
 
-int PrismaticJoint::getLimits(lua_State *L)
-{
-	lua_pushnumber(L, Physics::scaleUp(joint->GetLowerLimit()));
-	lua_pushnumber(L, Physics::scaleUp(joint->GetUpperLimit()));
-	return 2;
-}
-
-int PrismaticJoint::getAxis(lua_State *L)
+b2Vec2 PrismaticJoint::getAxis() const
 {
 	b2Vec2 axis = joint->GetLocalAxisA();
 	getBodyA()->getWorldVector(axis.x, axis.y, axis.x, axis.y);
-	lua_pushnumber(L, axis.x);
-	lua_pushnumber(L, axis.y);
-	return 2;
+	return axis;
 }
 
 float PrismaticJoint::getReferenceAngle() const

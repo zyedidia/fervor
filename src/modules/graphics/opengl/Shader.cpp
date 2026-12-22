@@ -244,8 +244,17 @@ void Shader::mapActiveUniforms()
 			// Unlike local uniforms and attributes, OpenGL doesn't auto-assign storage
 			// block bindings if they're unspecified in the shader. So we overwrite them
 			// regardless, here.
-			u.ints[0] = nextstoragebufferbinding++;
-			glShaderStorageBlockBinding(program, sindex, u.ints[0]);
+			if (GLAD_ES_VERSION_3_1)
+			{
+				// OpenGL ES only supports bindings that are set in the shader.
+				const GLenum property = GL_BUFFER_BINDING;
+				glGetProgramResourceiv(program, GL_SHADER_STORAGE_BLOCK, sindex, 1, &property, 1, nullptr, &u.ints[0]);
+			}
+			else
+			{
+				u.ints[0] = nextstoragebufferbinding++;
+				glShaderStorageBlockBinding(program, sindex, u.ints[0]);
+			}
 
 			BufferBinding binding;
 			binding.bindingindex = u.ints[0];

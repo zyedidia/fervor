@@ -738,6 +738,12 @@ public:
 
 	void captureScreenshot(const ScreenshotInfo &info);
 
+	/**
+	 * Calls the callbacks of requested screenshots without an image. Returns
+	 * false if there were none.
+	 **/
+	bool cancelScreenshots();
+
 	void copyBuffer(Buffer *source, Buffer *dest, size_t sourceoffset, size_t destoffset, size_t size);
 	void copyTextureToBuffer(Texture *source, Buffer *dest, int slice, int mipmap, const Rect &rect, size_t destoffset, int destwidth);
 	void copyBufferToTexture(Buffer *source, Texture *dest, size_t sourceoffset, int sourcewidth, int slice, int mipmap, const Rect &rect);

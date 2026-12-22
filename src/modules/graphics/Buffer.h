@@ -95,6 +95,8 @@ public:
 		BufferUsageFlags usageFlags;
 		BufferDataUsage dataUsage;
 		bool zeroInitialize;
+		// Whether sizes must be a multiple of the size of an element.
+		bool wholeElements = false;
 		std::string debugName;
 
 		Settings(uint32 usageflags, BufferDataUsage dataUsage)

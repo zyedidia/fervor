@@ -61,7 +61,7 @@ public:
 	/**
 	 * Gets the current anchor2 target.
 	 **/
-	int getTarget(lua_State *L);
+	b2Vec2 getTarget() const;
 
 	/**
 	 * Sets the maximum constraint force that can be exerted

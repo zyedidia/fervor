@@ -62,11 +62,9 @@ void MouseJoint::setTarget(float x, float y)
 	joint->SetTarget(Physics::scaleDown(b2Vec2(x, y)));
 }
 
-int MouseJoint::getTarget(lua_State *L)
+b2Vec2 MouseJoint::getTarget() const
 {
-	lua_pushnumber(L, Physics::scaleUp(joint->GetTarget().x));
-	lua_pushnumber(L, Physics::scaleUp(joint->GetTarget().y));
-	return 2;
+	return Physics::scaleUp(joint->GetTarget());
 }
 
 void MouseJoint::setMaxForce(float force)

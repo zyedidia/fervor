@@ -787,7 +787,7 @@ void Graphics::setDebug(bool enable)
 	if (GLAD_VERSION_4_3 || GLAD_ES_VERSION_3_2 || GLAD_KHR_debug)
 		glEnable(GL_DEBUG_OUTPUT);
 
-	::printf("OpenGL debug output enabled (LOVE_GRAPHICS_DEBUG=1)\n");
+	::printf("OpenGL debug output enabled (FERVOR_GRAPHICS_DEBUG=1)\n");
 }
 
 void Graphics::setRenderTargetsInternal(const RenderTargets &rts, int pixelw, int pixelh, bool hasSRGBtexture)
@@ -1300,9 +1300,13 @@ void Graphics::present(void *screenshotCallbackData)
 
 		auto imagemodule = Module::getInstance<love::image::Image>(M_IMAGE);
 
-		for (int i = 0; i < (int) pendingScreenshotCallbacks.size(); i++)
+		// Callbacks can request screenshots of the next frame.
+		std::vector<ScreenshotInfo> screenshotCallbacks;
+		screenshotCallbacks.swap(pendingScreenshotCallbacks);
+
+		for (int i = 0; i < (int) screenshotCallbacks.size(); i++)
 		{
-			const auto &info = pendingScreenshotCallbacks[i];
+			const auto &info = screenshotCallbacks[i];
 			image::ImageData *img = nullptr;
 
 			try
@@ -1313,12 +1317,11 @@ void Graphics::present(void *screenshotCallbackData)
 			{
 				delete[] screenshot;
 				info.callback(&info, nullptr, nullptr);
-				for (int j = i + 1; j < (int) pendingScreenshotCallbacks.size(); j++)
+				for (int j = i + 1; j < (int) screenshotCallbacks.size(); j++)
 				{
-					const auto &ninfo = pendingScreenshotCallbacks[j];
+					const auto &ninfo = screenshotCallbacks[j];
 					ninfo.callback(&ninfo, nullptr, nullptr);
 				}
-				pendingScreenshotCallbacks.clear();
 				throw;
 			}
 
@@ -1327,7 +1330,6 @@ void Graphics::present(void *screenshotCallbackData)
 		}
 
 		delete[] screenshot;
-		pendingScreenshotCallbacks.clear();
 	}
 
 #ifdef LOVE_IOS

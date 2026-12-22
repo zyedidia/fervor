@@ -97,7 +97,7 @@ bool isDebugEnabled()
 {
 	if (!debugModeQueried)
 	{
-		const char *debugenv = getenv("LOVE_GRAPHICS_DEBUG");
+		const char *debugenv = getenv("FERVOR_GRAPHICS_DEBUG");
 		debugMode = debugenv != nullptr && debugenv[0] != '0';
 		debugModeQueried = true;
 	}
@@ -490,7 +490,7 @@ love::data::ByteData *Graphics::readbackBuffer(Buffer *buffer, size_t offset, si
 
 	auto data = readback->getBufferData();
 	if (data == nullptr)
-		throw love::Exception("love.graphics.readbackBuffer failed.");
+		throw love::Exception("fervor::graphics::readbackBuffer failed.");
 
 	data->retain();
 	return data;
@@ -510,7 +510,7 @@ image::ImageData *Graphics::readbackTexture(Texture *texture, int slice, int mip
 
 	auto imagedata = readback->getImageData();
 	if (imagedata == nullptr)
-		throw love::Exception("love.graphics.readbackTexture failed.");
+		throw love::Exception("fervor::graphics::readbackTexture failed.");
 
 	imagedata->retain();
 	return imagedata;
@@ -1112,10 +1112,10 @@ void Graphics::setRenderTargets(const RenderTargets &rts)
 			throw love::Exception("Texture must be created as a canvas to be used in setCanvas.");
 
 		if (mip < 0 || mip >= c->getMipmapCount())
-			throw love::Exception("Invalid mipmap level %d.", mip + 1);
+			throw love::Exception("Invalid mipmap level %d.", mip);
 
 		if (!c->isValidSlice(slice, mip))
-			throw love::Exception("Invalid slice index: %d.", slice + 1);
+			throw love::Exception("Invalid slice index: %d.", slice);
 
 		if (c->getPixelWidth(mip) != pixelw || c->getPixelHeight(mip) != pixelh)
 			throw love::Exception("All textures must have the same pixel dimensions.");
@@ -1155,10 +1155,10 @@ void Graphics::setRenderTargets(const RenderTargets &rts)
 			throw love::Exception("All textures must have same layer count.");
 
 		if (mip < 0 || mip >= c->getMipmapCount())
-			throw love::Exception("Invalid mipmap level %d.", mip + 1);
+			throw love::Exception("Invalid mipmap level %d.", mip);
 
 		if (!c->isValidSlice(slice, mip))
-			throw love::Exception("Invalid slice index: %d.", slice + 1);
+			throw love::Exception("Invalid slice index: %d.", slice);
 	}
 
 	flushBatchedDraws();
@@ -1693,6 +1693,15 @@ void Graphics::captureScreenshot(const ScreenshotInfo &info)
 	pendingScreenshotCallbacks.push_back(info);
 }
 
+bool Graphics::cancelScreenshots()
+{
+	std::vector<ScreenshotInfo> callbacks;
+	callbacks.swap(pendingScreenshotCallbacks);
+	for (const ScreenshotInfo &info : callbacks)
+		info.callback(&info, nullptr, nullptr);
+	return !callbacks.empty();
+}
+
 void Graphics::copyBuffer(Buffer *source, Buffer *dest, size_t sourceoffset, size_t destoffset, size_t size)
 {
 	Range sourcerange(sourceoffset, size);
@@ -1748,14 +1757,14 @@ void Graphics::copyTextureToBuffer(Texture *source, Buffer *dest, int slice, int
 		throw love::Exception("copyTextureToBuffer cannot be called while the Texture is an active render target.");
 
 	if (mipmap < 0 || mipmap >= source->getMipmapCount())
-		throw love::Exception("Invalid texture mipmap index %d.", mipmap + 1);
+		throw love::Exception("Invalid texture mipmap index %d.", mipmap);
 
 	TextureType textype = source->getTextureType();
 	if (slice < 0 || (textype == TEXTURE_CUBE && slice >= 6)
 		|| (textype == TEXTURE_VOLUME && slice >= source->getDepth(mipmap))
 		|| (textype == TEXTURE_2D_ARRAY && slice >= source->getLayerCount()))
 	{
-		throw love::Exception("Invalid texture slice index %d.", slice + 1);
+		throw love::Exception("Invalid texture slice index %d.", slice);
 	}
 
 	int mipw = source->getPixelWidth(mipmap);
@@ -1828,14 +1837,14 @@ void Graphics::copyBufferToTexture(Buffer *source, Texture *dest, size_t sourceo
 		throw love::Exception("copyBufferToTexture cannot be called while the Texture is an active render target.");
 
 	if (mipmap < 0 || mipmap >= dest->getMipmapCount())
-		throw love::Exception("Invalid texture mipmap index %d.", mipmap + 1);
+		throw love::Exception("Invalid texture mipmap index %d.", mipmap);
 
 	TextureType textype = dest->getTextureType();
 	if (slice < 0 || (textype == TEXTURE_CUBE && slice >= 6)
 		|| (textype == TEXTURE_VOLUME && slice >= dest->getDepth(mipmap))
 		|| (textype == TEXTURE_2D_ARRAY && slice >= dest->getLayerCount()))
 	{
-		throw love::Exception("Invalid texture slice index %d.", slice + 1);
+		throw love::Exception("Invalid texture slice index %d.", slice);
 	}
 
 	int mipw = dest->getPixelWidth(mipmap);

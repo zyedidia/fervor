@@ -992,11 +992,11 @@ void Shader::validateDrawState(Graphics *gfx, PrimitiveType primtype, Texture *m
 
 		auto iter = reflection.fragmentOutputs.find(i);
 		if (iter == reflection.fragmentOutputs.end())
-			throw love::Exception("Missing pixel shader output for canvas at index %d", i + 1);
+			throw love::Exception("Missing pixel shader output for canvas at index %d", i);
 		
 		const FragmentOutput& output = iter->second;
 		if (output.componentCount < attachmentPixelComponentCount)
-			throw love::Exception("Pixel shader output '%s' has only writes %d components but canvas at index %d has %d components", output.name.c_str(), output.componentCount, i + 1, attachmentPixelComponentCount);
+			throw love::Exception("Pixel shader output '%s' has only writes %d components but canvas at index %d has %d components", output.name.c_str(), output.componentCount, i, attachmentPixelComponentCount);
 	}
 
 	if (maintex == nullptr)

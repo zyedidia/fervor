@@ -26,13 +26,11 @@
 #include <map>
 
 // LOVE
-#include "common/Data.h"
 #include "common/Module.h"
 #include "common/StringMap.h"
 
 #include "Thread.h"
 #include "Channel.h"
-#include "LuaThread.h"
 #include "threads.h"
 
 namespace love
@@ -45,9 +43,11 @@ public:
 
 	ThreadModule();
 	virtual ~ThreadModule() {}
-	virtual LuaThread *newThread(const std::string &name, love::Data *data);
 	virtual Channel *newChannel();
 	virtual Channel *getChannel(const std::string &name);
+
+	// Drops the references to named channels. Returns false if there were none.
+	bool clearChannels();
 
 private:
 

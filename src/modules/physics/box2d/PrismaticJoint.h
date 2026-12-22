@@ -132,18 +132,11 @@ public:
 	float getUpperLimit() const;
 
 	/**
-	 * Gets the limits, usually in meters.
-	 * @returns The upper limit.
-	 * @returns The lower limit.
-	 **/
-	int getLimits(lua_State *L);
-
-	/**
 	 * Gets the axis unit vector, relative to body1.
 	 * @returns The X component of the axis unit vector.
 	 * @returns The Y component of the axis unit vector.
 	 **/
-	int getAxis(lua_State *L);
+	b2Vec2 getAxis() const;
 
 	/**
 	 * Gets the reference angle.
