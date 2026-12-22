@@ -17,6 +17,8 @@
 <script>
 	var Module = {
 		canvas: document.getElementById('canvas'),
+		// Addresses like index.html?arg=a&arg=b set the arguments of the game.
+		arguments: new URLSearchParams(location.search).getAll('arg'),
 		setStatus: function(text) {
 			document.getElementById('status').textContent = text;
 		},

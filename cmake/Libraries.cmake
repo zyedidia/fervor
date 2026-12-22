@@ -25,8 +25,17 @@ if(APPLE)
 	list(APPEND FERVOR_LIBRARY_SOURCES ${LIB}/physfs/physfs_platform_apple.m)
 endif()
 
+if(NOT EMSCRIPTEN)
+	file(GLOB ENET_SOURCES CONFIGURE_DEPENDS ${LIB}/enet/libenet/*.c)
+	list(APPEND FERVOR_LIBRARY_SOURCES ${ENET_SOURCES})
+	if(NOT WIN32)
+		set_source_files_properties(${ENET_SOURCES} PROPERTIES COMPILE_DEFINITIONS
+			"HAS_FCNTL;HAS_GETADDRINFO;HAS_GETNAMEINFO;HAS_INET_NTOP;HAS_INET_PTON;HAS_MSGHDR_FLAGS;HAS_POLL;HAS_SOCKLEN_T")
+	endif()
+endif()
+
 add_library(fervor_libraries STATIC ${FERVOR_LIBRARY_SOURCES})
-target_include_directories(fervor_libraries PUBLIC include src src/libraries)
+target_include_directories(fervor_libraries PUBLIC include src src/libraries src/libraries/enet/libenet/include)
 target_compile_definitions(fervor_libraries PRIVATE FERVOR_BUILD $<$<NOT:$<BOOL:${FERVOR_SHARED}>>:FERVOR_STATIC>)
 if(MSVC)
 	target_compile_options(fervor_libraries PRIVATE /W0 /MP)

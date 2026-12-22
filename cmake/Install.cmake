@@ -22,6 +22,9 @@ if(FERVOR_SHARED)
 		LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} NAMELINK_SKIP
 		ARCHIVE EXCLUDE_FROM_ALL DESTINATION ${CMAKE_INSTALL_LIBDIR}
 	)
+	if(FERVOR_STEAM_LIBRARY)
+		install(FILES "${FERVOR_STEAM_LIBRARY}" DESTINATION $<IF:$<BOOL:${WIN32}>,${CMAKE_INSTALL_BINDIR},${CMAKE_INSTALL_LIBDIR}>)
+	endif()
 else()
 	# The static library has to contain its dependencies, so it is replaced by an
 	# archive with everything in it.

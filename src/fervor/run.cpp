@@ -30,6 +30,7 @@
 
 // Games define the main function themselves.
 #define SDL_MAIN_HANDLED
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_main.h>
 
@@ -219,6 +220,7 @@ public:
 			active = Access::releaseAll() || active;
 		} while (active);
 
+		steam::stop();
 		if (modules.empty())
 			return;
 		while (!modules.empty())
@@ -230,6 +232,7 @@ private:
 	std::optional<Quit> iterate()
 	{
 		updateWithoutThreads();
+		steam::update();
 		if (errorScreen)
 			return errorScreen->frame();
 		if (!started)
@@ -244,6 +247,7 @@ private:
 	{
 		started = true;
 		game = newGame();
+		config.args = args;
 		std::exception_ptr configError;
 		try
 		{
@@ -266,7 +270,14 @@ private:
 		love::initDeprecation();
 		SDL_SetMainReady();
 		SDL_SetAppMetadata(config.window.title.c_str(), nullptr, nullptr);
+		// The mouse module uses the video driver, which could otherwise open the
+		// input devices of a computer without a display.
+		if (config.modules.window)
+			SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
+		else
+			SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
 		addModules();
+		timer::setTickRate(config.tickRate);
 		openWindow();
 		if (configError)
 			std::rethrow_exception(configError);

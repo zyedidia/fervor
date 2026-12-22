@@ -207,6 +207,40 @@ class LateGame : public Game
 	}
 };
 
+// A server without a window that is updated at a fixed rate.
+class TickGame : public Game
+{
+	void conf(Config &config) override
+	{
+		configure(config);
+		config.modules.window = false;
+		config.modules.audio = false;
+		config.tickRate = 50;
+		check(config.args.size() == 1 && config.args[0] == "argument", "arguments in conf");
+	}
+	void load(const std::vector<std::string> &) override
+	{
+		check(timer::getTickRate() == 50, "tick rate");
+		start = timer::getTime();
+	}
+	void update(double dt) override
+	{
+		constant = constant && dt == 1 / 50.0;
+		// Ticks that were missed while the game was busy are made up for.
+		if (++ticks == 5)
+			timer::sleep(0.1);
+		if (ticks < 25)
+			return;
+		double time = timer::getTime() - start;
+		check(constant && time > 0.45 && time < 1, "updates at a fixed rate");
+		event::quit();
+	}
+
+	double start = 0;
+	int ticks = 0;
+	bool constant = true;
+};
+
 class ConfigErrorGame : public Game
 {
 	void conf(Config &config) override
@@ -343,6 +377,7 @@ int main(int, char **argv)
 	check(run<ScreenshotGame>(1, args) == 9, "errors in screenshot callbacks");
 	check(run<PendingGame>(1, args) == 0 && droppedValues == 3, "values that are never received");
 	check(run<LateGame>(1, args) == 0 && lateSteps == 2, "destructors that use the engine");
+	check(run<TickGame>(2, args) == 0 && timer::getTime() > 0, "game with a tick rate");
 	check(run<ClosedWindowGame>(1, args) == 8, "graphics without a window");
 
 	threw = false;

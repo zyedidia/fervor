@@ -6,6 +6,8 @@
 #include "system/System.h"
 #include "timer/Timer.h"
 
+#include <algorithm>
+
 namespace fervor
 {
 
@@ -68,6 +70,38 @@ void sleep(double seconds)
 		instance()->sleep(seconds);
 	thread::checkInterrupted();
 }
+
+static double tickRate = 0;
+// The time that has passed since the last tick.
+static double tickTime = 0;
+
+void setTickRate(double rate)
+{
+	if (!(rate >= 0))
+		throw love::Exception("The tick rate cannot be negative.");
+	tickRate = rate;
+	tickTime = 0;
+}
+
+double getTickRate() { return tickRate; }
+double getTickFraction() { return tickRate > 0 ? std::min(std::max(tickTime * tickRate, 0.0), 1.0) : 1; }
+
+void addTickTime(double time)
+{
+	// The game slows down if it cannot keep up.
+	tickTime = std::min(tickTime + time, 0.25 + 1 / tickRate);
+}
+
+bool startTick()
+{
+	// The tolerance prevents waiting again for a tiny remaining time.
+	if (tickRate <= 0 || tickTime < 1 / tickRate - 0.00001)
+		return false;
+	tickTime -= 1 / tickRate;
+	return true;
+}
+
+double getTimeUntilTick() { return tickRate > 0 ? 1 / tickRate - tickTime : 0; }
 
 }
 

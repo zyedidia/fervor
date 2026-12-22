@@ -1,5 +1,8 @@
 #pragma once
 
+// This defines the macros for each platform.
+#include "common/config.h"
+
 #include "fervor/core.h"
 #include "fervor/filesystem.h"
 #include "fervor/math.h"
@@ -115,6 +118,25 @@ std::vector<To> convertAll(const std::vector<From> &values)
 	for (From value : values)
 		result.push_back(convert<To>(value));
 	return result;
+}
+
+namespace timer
+{
+
+// Adds time that passed to the time until the next tick.
+void addTickTime(double time);
+// Returns whether it is time for a tick, and starts it.
+bool startTick();
+double getTimeUntilTick();
+
+}
+
+namespace steam
+{
+
+void update();
+void stop();
+
 }
 
 namespace thread

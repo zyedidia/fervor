@@ -28,6 +28,7 @@ else()
 endif()
 option(FERVOR_SHARED "Build the engine as a shared library" ${FERVOR_SHARED_DEFAULT})
 option(FERVOR_WEB_THREADS "Use pthreads on the web, which requires a cross-origin isolated page" OFF)
+set(FERVOR_STEAMWORKS_DIR "" CACHE PATH "The sdk directory of the Steamworks SDK, which adds support for Steam")
 option(FERVOR_BUILD_EXAMPLES "Build the example games" ${PROJECT_IS_TOP_LEVEL})
 option(FERVOR_BUILD_TESTS "Build the test suite" ${PROJECT_IS_TOP_LEVEL})
 
@@ -43,6 +44,7 @@ endif()
 
 include(cmake/Dependencies.cmake)
 include(cmake/Libraries.cmake)
+include(cmake/Steam.cmake)
 include(cmake/FervorGame.cmake)
 
 #
@@ -70,7 +72,7 @@ endif()
 #
 
 file(GLOB FERVOR_HEADERS CONFIGURE_DEPENDS include/fervor/*.h)
-file(GLOB FERVOR_SOURCES CONFIGURE_DEPENDS src/fervor/*.cpp src/fervor/*.h)
+file(GLOB_RECURSE FERVOR_SOURCES CONFIGURE_DEPENDS src/fervor/*.cpp src/fervor/*.h)
 
 if(FERVOR_SHARED)
 	add_library(fervor SHARED)
@@ -109,10 +111,13 @@ elseif(APPLE)
 		$<IF:$<BOOL:${IOS}>,-framework\ UIKit,-framework\ AppKit>)
 endif()
 set_property(GLOBAL PROPERTY FERVOR_WEB_THREADS ${FERVOR_WEB_THREADS})
+if(FERVOR_STEAMWORKS_DIR)
+	fervor_link_steam(fervor)
+endif()
 if(EMSCRIPTEN)
 	fervor_web_options(fervor)
 endif()
-set_property(GLOBAL PROPERTY FERVOR_DLLS "$<TARGET_FILE:fervor>" "$<$<TARGET_EXISTS:OpenAL>:$<TARGET_FILE:OpenAL>>")
+set_property(GLOBAL PROPERTY FERVOR_DLLS "$<TARGET_FILE:fervor>" "$<$<TARGET_EXISTS:OpenAL>:$<TARGET_FILE:OpenAL>>" ${FERVOR_STEAM_LIBRARY})
 
 if(FERVOR_BUILD_EXAMPLES)
 	add_subdirectory(examples)

@@ -68,8 +68,8 @@ is removed, and a C++ API takes the place of the Lua API.
   exclude cannot be configured, only the ones to use.
 - Textures with several layers or faces cannot be created with separate images
   for their mipmaps.
-- enet and https are vendored in `src/libraries`, but not built. LuaSocket is
-  removed.
+- `fervor::network` takes the place of enet and LuaSocket. See `networking.md`.
+  https is vendored in `src/libraries`, but not built.
 - Text input is off until `keyboard::setTextInput(true)`, as in LOVE 12.
 
 ## Names

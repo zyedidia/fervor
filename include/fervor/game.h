@@ -11,6 +11,9 @@ namespace fervor
 // Startup settings, which Game::conf can change.
 struct Config
 {
+	// The arguments of the program, which are set before conf is called.
+	std::vector<std::string> args;
+
 	// The name of the save directory. Defaults to the name of the executable.
 	std::string identity;
 	bool appendIdentity = false;
@@ -57,6 +60,11 @@ struct Config
 		bool video = true;
 		bool window = true;
 	} modules;
+
+	// The number of times per second that Game::update is called, always with the
+	// same time. If this is 0 it is called once per frame. Servers without a window
+	// have no other limit, so they should set this.
+	double tickRate = 0;
 
 	bool highDPI = false;
 	bool trackpadTouch = false;

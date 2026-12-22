@@ -14,6 +14,7 @@ function(fervor_web_options TARGET)
 		-sSTACK_SIZE=1MB
 		-lidbfs.js
 		-lopenal
+		-lwebsocket.js
 	)
 	get_property(FERVOR_WEB_THREADS GLOBAL PROPERTY FERVOR_WEB_THREADS)
 	if(FERVOR_WEB_THREADS)

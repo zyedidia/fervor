@@ -8,3 +8,4 @@ endif()
 
 fervor_add_game(hello SOURCES hello/main.cpp ASSETS hello/assets)
 fervor_add_game(physics SOURCES physics/main.cpp)
+fervor_add_game(multiplayer SOURCES multiplayer/main.cpp CONSOLE)

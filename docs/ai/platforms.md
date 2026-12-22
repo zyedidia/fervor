@@ -15,12 +15,20 @@ OpenAL Soft is a separate shared library because of its LGPL license.
 `cmake --install` creates a package that games use with `find_package(fervor)`
 and `fervor_add_game`.
 
+## Steam
+
+The Steamworks SDK can only be downloaded by Steam partners. Set
+`FERVOR_STEAMWORKS_DIR` to its `sdk` directory to build the engine with it. The
+library of Steam is then a part of the package. During development, a file named
+`steam_appid.txt` with the ID of the game has to be in the working directory.
+
 ## Web
 
 Build with Emscripten 4.0.22, for example `emcmake cmake -B build-web`. Games
 must use a compatible Emscripten version, because the library is static.
 
 - Assets are packaged into the page and mounted at `/assets`.
+- `index.html?arg=a&arg=b` sets the arguments of the game.
 - Saves are stored in IndexedDB. `cmake/web/pre.js` loads them before the game
   starts, and changes are stored automatically.
 - `run` returns to the browser between frames, so the state of the engine is on

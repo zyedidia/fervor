@@ -3,6 +3,8 @@
 #include "fervor/game.h"
 #include "fervor/timer.h"
 
+#include <algorithm>
+
 namespace fervor
 {
 
@@ -143,7 +145,15 @@ std::optional<event::Quit> Game::frame()
 			handleEvent(*event);
 	}
 
-	update(timer::step());
+	double dt = timer::step();
+	if (timer::getTickRate() > 0)
+	{
+		timer::addTickTime(dt);
+		while (timer::startTick())
+			update(1 / timer::getTickRate());
+	}
+	else
+		update(dt);
 
 	if (love::Module::getInstance<love::Module>(love::Module::M_GRAPHICS) && graphics::isActive())
 	{
@@ -152,8 +162,14 @@ std::optional<event::Quit> Game::frame()
 		draw();
 		graphics::present();
 	}
-
 #ifndef __EMSCRIPTEN__
+	else if (timer::getTickRate() > 0)
+	{
+		// This wakes up regularly so that events do not have to wait for a slow tick.
+		timer::sleep(std::min(std::max(timer::getTimeUntilTick(), 0.0), 0.05));
+		return {};
+	}
+
 	timer::sleep(0.001);
 #endif
 	return {};
