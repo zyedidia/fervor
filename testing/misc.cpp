@@ -20,8 +20,9 @@ TEST(timer, time)
 	double start = timer::getTime();
 	timer::step();
 	timer::sleep(0.1);
-	CHECK_NEAR(timer::getTime() - start, 0.1, 0.05);
-	CHECK_NEAR(timer::step(), 0.1, 0.05);
+	// Sleeping can take longer when the system is busy.
+	CHECK(timer::getTime() - start >= 0.095);
+	CHECK(timer::step() >= 0.095);
 	CHECK_EQ(timer::getDelta() > 0, true);
 	CHECK(timer::getFPS() >= 0);
 }
@@ -178,6 +179,16 @@ TEST(input, other)
 		CHECK(!joystick::saveGamepadMappings().empty());
 	CHECK(touch::getTouches().empty());
 	CHECK(!sensor::isEnabled(sensor::SensorType::Gyroscope));
+}
+
+TEST(video, replaceSync)
+{
+	// The sync is replaced while a thread uses it.
+	video::VideoStream stream = video::newVideoStream("resources/sample.ogv");
+	stream.play();
+	for (int i = 0; i < 2000; i++)
+		stream.setSync();
+	CHECK(stream.isPlaying());
 }
 
 TEST(video, VideoStream)

@@ -22,6 +22,7 @@
 #define LOVE_VIDEO_THEORA_OGGDEMUXER_H
 
 // STL
+#include <atomic>
 #include <functional>
 
 // LOVE
@@ -65,7 +66,7 @@ private:
 
 	bool streamInited;
 	int videoSerial;
-	bool eos;
+	std::atomic<bool> eos;
 
 	bool readPage(bool erroreof = false);
 	StreamType determineType();

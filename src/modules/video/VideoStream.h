@@ -26,6 +26,9 @@
 #include "audio/Source.h"
 #include "thread/threads.h"
 
+// STL
+#include <atomic>
+
 namespace love
 {
 namespace video
@@ -125,7 +128,7 @@ public:
 		virtual bool isPlaying() const override;
 
 	private:
-		bool playing;
+		std::atomic<bool> playing;
 		double position;
 		double speed;
 		love::thread::MutexRef mutex;

@@ -205,9 +205,14 @@ void TheoraVideoStream::seekDecoder(double target)
 
 void TheoraVideoStream::threadedFillBackBuffer(double dt)
 {
-	// Synchronize
-	frameSync->update(dt);
-	double position = frameSync->getPosition();
+	// Synchronize. The main thread can replace the FrameSync at any time.
+	StrongRef<FrameSync> sync;
+	{
+		love::thread::Lock l(bufferMutex);
+		sync = frameSync;
+	}
+	sync->update(dt);
+	double position = sync->getPosition();
 
 	// Seeking backwards
 	if (position < lastFrame)

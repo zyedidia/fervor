@@ -105,6 +105,7 @@ VideoStream::DeltaSync::~DeltaSync()
 
 double VideoStream::DeltaSync::getPosition() const
 {
+	Lock l(mutex);
 	return position;
 }
 
