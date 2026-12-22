@@ -437,6 +437,12 @@ void JoystickModule::loadGamepadMappings(const std::string &mappings)
 			size_t pendpos = mapping.find_first_of(',', pstartpos);
 			std::string platform = mapping.substr(pstartpos, pendpos - pstartpos);
 
+#ifdef LOVE_MACOS
+			// Mapping files use the name from SDL 2.
+			if (platform == "Mac OS X")
+				platform = SDL_GetPlatform();
+#endif
+
 			if (platform.compare(SDL_GetPlatform()) != 0)
 			{
 				// Ignore the mapping but still acknowledge that it is one.
