@@ -43,7 +43,7 @@ jobs:
     - name: Install dependencies
       if: runner.os == 'Linux'
       run: |
-        .github/install-linux.sh
+        testing/install-ubuntu.sh
         python3 -m pip install 'cmake>=3.25,<4'
     - name: Configure
       run: cmake -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.args }}
@@ -77,15 +77,21 @@ jobs:
       run: cmake --install build --config Release --prefix "$PACKAGE"
     - name: Check architectures
       if: runner.os == 'macOS'
-      run: lipo "$PACKAGE"/lib/*.dylib -verify_arch arm64 x86_64
+      run: |
+        for library in "$PACKAGE"/lib/*.dylib; do
+          lipo "$library" -verify_arch arm64 x86_64
+        done
     - name: Build the examples with the package
       run: |
         cmake -S examples -B build-examples -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/$PACKAGE" ${{ matrix.args }}
         cmake --build build-examples --config Release
     - name: Package
       run: tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
+    # Uploads fail when the storage quota of the account is used up.
     - uses: actions/upload-artifact@v7
+      continue-on-error: true
       with:
+        retention-days: 7
         name: fervor-${{ matrix.name }}
         path: fervor-${{ matrix.name }}.tar.gz
 
@@ -95,7 +101,7 @@ jobs:
     steps:
     - uses: actions/checkout@v7
     - name: Install dependencies
-      run: .github/install-linux.sh
+      run: testing/install-ubuntu.sh
     - name: Build
       run: |
         cmake -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=address -O1" -DCMAKE_CXX_FLAGS="-fsanitize=address -O1"
@@ -143,7 +149,10 @@ jobs:
         cmake --build build-examples
     - name: Package
       run: tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
+    # Uploads fail when the storage quota of the account is used up.
     - uses: actions/upload-artifact@v7
+      continue-on-error: true
       with:
+        retention-days: 7
         name: fervor-${{ matrix.name }}
         path: fervor-${{ matrix.name }}.tar.gz

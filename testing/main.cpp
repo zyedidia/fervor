@@ -61,6 +61,7 @@ void checkImage(const image::ImageData &image, const std::string &name, ImageTol
 	int width = image.getWidth(), height = image.getHeight();
 	int differences = 0;
 	float largest = 0;
+	std::string first;
 	for (int y = 0; y < height; y++)
 	{
 		for (int x = 0; x < width; x++)
@@ -75,12 +76,13 @@ void checkImage(const image::ImageData &image, const std::string &name, ImageTol
 				for (int ex = std::max(0, x - tolerance.pixels); ex <= std::min(width - 1, x + tolerance.pixels); ex++)
 					matches = matches || isClose(color, expected.getPixel(ex, ey), colorTolerance);
 			}
-			differences += matches ? 0 : 1;
+			if (!matches && differences++ == 0)
+				first = describe(Vec2{(float) x, (float) y}) + " is " + describe(color) + " instead of " + describe(e);
 		}
 	}
 	if (differences > allowedDifferences)
 		image.encode(image::EncodedFormat::PNG, name + ".png");
-	check(differences <= allowedDifferences, name + " has " + std::to_string(differences) + " different pixels, by up to " + std::to_string((int) largest), __FILE__, __LINE__);
+	check(differences <= allowedDifferences, name + " has " + std::to_string(differences) + " different pixels, by up to " + std::to_string((int) largest) + ", the pixel at " + first, __FILE__, __LINE__);
 }
 
 void checkImage(const graphics::Texture &texture, const std::string &name, ImageTolerance tolerance)
