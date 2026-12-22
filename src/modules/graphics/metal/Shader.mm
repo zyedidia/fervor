@@ -629,8 +629,10 @@ void Shader::compileFromGLSLang(id<MTLDevice> device, const glslang::TProgram &p
 			for (int i = 0; i < u.count; i++)
 			{
 				auto &b = textureBindings[u.location + i];
-				b.textureStages[stageindex] = (uint8) texturebinding;
-				b.samplerStages[stageindex] = (uint8) samplerbinding;
+				// The elements of an array have consecutive bindings.
+				b.textureStages[stageindex] = (uint8) (texturebinding + i);
+				if (samplerbinding != (uint32)-1)
+					b.samplerStages[stageindex] = (uint8) (samplerbinding + i);
 			}
 
 			BuiltinUniform builtin;
