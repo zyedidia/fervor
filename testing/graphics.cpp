@@ -284,6 +284,87 @@ TEST(graphics, meshFromBuffer)
 	CHECK_EQ(image.getPixel(9, 9), BLACK);
 }
 
+// Checks the value that a shader gets for a vertex attribute. The components that
+// a format does not have are 0, or 1 for the last one.
+template <typename T>
+static void checkVertexFormat(DataFormat format, const char *type, const std::vector<T> &values, float scale = 1)
+{
+	Shader shader = newShader(std::string("#pragma language glsl3\n#define VALUE ") + type + R"(
+		#ifdef GL_ES
+		precision highp float;
+		#endif
+		uniform vec4 expected;
+		varying float correct;
+		#ifdef VERTEX
+		layout(location = 0) in vec4 VertexPosition;
+		layout(location = 3) in VALUE value;
+		void vertexmain() {
+			correct = distance(vec4(value), expected) < 0.0001 ? 1.0 : 0.0;
+			love_Position = TransformProjectionMatrix * VertexPosition;
+		}
+		#endif
+		#ifdef PIXEL
+		out vec4 color;
+		void pixelmain() {
+			color = vec4(1.0 - correct, correct, 0.0, 1.0);
+		}
+		#endif
+	)");
+	Vec4 expected = {0, 0, 0, 1};
+	for (size_t i = 0; i < values.size(); i++)
+		(&expected.x)[i] = (float) values[i] / scale;
+	shader.send("expected", expected);
+
+	std::vector<uint8_t> vertices;
+	for (Vec2 position : {Vec2{0, 0}, Vec2{1, 0}, Vec2{1, 1}, Vec2{0, 1}})
+	{
+		auto add = [&](const void *data, size_t size) { vertices.insert(vertices.end(), (const uint8_t *) data, (const uint8_t *) data + size); };
+		add(&position, sizeof(position));
+		add(values.data(), values.size() * sizeof(T));
+		// Some systems need the size of vertices to be a multiple of 4 bytes.
+		if (format == DataFormat::Uint16)
+			add(values.data(), sizeof(T));
+	}
+	std::vector<DataDeclaration> declarations = {{DataFormat::FloatVec2, 0}, {format, 3}};
+	if (format == DataFormat::Uint16)
+		declarations.push_back({format, 4});
+	Mesh mesh = newMesh(declarations, vertices.data(), vertices.size());
+	Color color = readbackTexture(drawTo(1, 1, [&]() { setShader(shader); draw(mesh); setShader(); })).getPixel(0, 0);
+	check(color == GREEN, std::string("the vertex format ") + toString(format), __FILE__, __LINE__);
+}
+
+TEST(graphics, vertexFormats)
+{
+	checkVertexFormat<float>(DataFormat::Float, "vec4", {0.25f});
+	checkVertexFormat<float>(DataFormat::FloatVec2, "vec4", {0.25f, -2});
+	checkVertexFormat<float>(DataFormat::FloatVec3, "vec4", {0.25f, -2, 3});
+	checkVertexFormat<float>(DataFormat::FloatVec4, "vec4", {0.25f, -2, 3, 0.5f});
+
+	checkVertexFormat<int32_t>(DataFormat::Int32, "ivec4", {-70000});
+	checkVertexFormat<int32_t>(DataFormat::Int32Vec2, "ivec4", {-70000, 2});
+	checkVertexFormat<int32_t>(DataFormat::Int32Vec3, "ivec4", {-70000, 2, 3});
+	checkVertexFormat<int32_t>(DataFormat::Int32Vec4, "ivec4", {-70000, 2, 3, -4});
+	checkVertexFormat<uint32_t>(DataFormat::Uint32, "uvec4", {70000});
+	checkVertexFormat<uint32_t>(DataFormat::Uint32Vec2, "uvec4", {70000, 2});
+	checkVertexFormat<uint32_t>(DataFormat::Uint32Vec3, "uvec4", {70000, 2, 3});
+	checkVertexFormat<uint32_t>(DataFormat::Uint32Vec4, "uvec4", {70000, 2, 3, 4});
+
+	checkVertexFormat<int8_t>(DataFormat::Snorm8Vec4, "vec4", {127, -127, 10, -100}, 127);
+	checkVertexFormat<uint8_t>(DataFormat::Unorm8Vec4, "vec4", {255, 0, 10, 200}, 255);
+	checkVertexFormat<int8_t>(DataFormat::Int8Vec4, "ivec4", {127, -127, 10, -100});
+	checkVertexFormat<uint8_t>(DataFormat::Uint8Vec4, "uvec4", {255, 0, 10, 200});
+
+	checkVertexFormat<int16_t>(DataFormat::Snorm16Vec2, "vec4", {32767, -1000}, 32767);
+	checkVertexFormat<int16_t>(DataFormat::Snorm16Vec4, "vec4", {0, -32767, 1000, 32767}, 32767);
+	checkVertexFormat<uint16_t>(DataFormat::Unorm16Vec2, "vec4", {65535, 1000}, 65535);
+	checkVertexFormat<uint16_t>(DataFormat::Unorm16Vec4, "vec4", {0, 65535, 1000, 40000}, 65535);
+	checkVertexFormat<int16_t>(DataFormat::Int16Vec2, "ivec4", {-30000, 1000});
+	checkVertexFormat<int16_t>(DataFormat::Int16Vec4, "ivec4", {-30000, 1000, 3, -4});
+	checkVertexFormat<uint16_t>(DataFormat::Uint16, "uvec4", {60000});
+	checkVertexFormat<uint16_t>(DataFormat::Uint16Vec2, "uvec4", {60000, 1000});
+	checkVertexFormat<uint16_t>(DataFormat::Uint16Vec4, "uvec4", {60000, 1000, 3, 4});
+}
+
 TEST(graphics, SpriteBatch)
 {
 	Texture texture1 = newTexture("resources/cubemap.png");

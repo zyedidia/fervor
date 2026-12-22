@@ -604,11 +604,11 @@ GLenum OpenGL::getGLVertexDataType(DataFormat format, int &components, GLboolean
 	case DATAFORMAT_SNORM16_VEC2:
 		components = 2;
 		normalized = GL_TRUE;
-		return GL_BYTE;
+		return GL_SHORT;
 	case DATAFORMAT_SNORM16_VEC4:
 		components = 4;
 		normalized = GL_TRUE;
-		return GL_BYTE;
+		return GL_SHORT;
 
 	case DATAFORMAT_UNORM16_VEC2:
 		components = 2;
