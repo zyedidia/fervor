@@ -585,6 +585,24 @@ public:
 		return result;
 	}
 
+	// Waits for the datagrams of the client, which some systems deliver after sending
+	// returns, until no more arrive.
+	std::vector<std::string> receiveAll()
+	{
+		std::vector<std::string> result;
+		double last = timer::getTime();
+		while (timer::getTime() - last < (result.empty() ? 5 : 0.1))
+		{
+			for (const std::string &datagram : receive())
+			{
+				result.push_back(datagram);
+				last = timer::getTime();
+			}
+			timer::sleep(0.001);
+		}
+		return result;
+	}
+
 	void send(const std::string &datagram)
 	{
 		sendto(proxy, datagram.data(), datagram.size(), 0, (const sockaddr *) &server, sizeof(server));
@@ -606,6 +624,8 @@ public:
 		{
 			for (int j = 0; j < 20; j++)
 				send(datagram);
+			// The datagrams have to arrive before the update.
+			timer::sleep(0.001);
 			double start = timer::getTime();
 			updateServer();
 			times.push_back(timer::getTime() - start);
@@ -630,7 +650,7 @@ TEST(network, repeatedDatagrams)
 	for (int i = 0; i < COUNT; i++)
 		s.clients[0].send(toMessage(i));
 	s.clients[0].poll();
-	std::vector<std::string> datagrams = proxy.receive();
+	std::vector<std::string> datagrams = proxy.receiveAll();
 	CHECK(datagrams.size() > 10);
 	for (size_t i = 1; i < datagrams.size(); i++)
 		proxy.send(datagrams[i]);
@@ -659,7 +679,7 @@ TEST(network, overlappingFragments)
 	s.clients[0].send({1});
 	s.clients[0].poll();
 	// The first two bytes identify the connection. The highest bit adds a time.
-	std::string header = proxy.receive().at(0).substr(0, 2);
+	std::string header = proxy.receiveAll().at(0).substr(0, 2);
 	header[0] &= 0x7F;
 
 	auto write = [](std::string &datagram, uint32_t value, int bytes)
@@ -713,7 +733,10 @@ TEST(network, overlappingFragments)
 		// The first byte is the type of a reliable message and its channel.
 		write(datagram, i == 0 ? CHANNEL << 4 | 3 : 0, 1);
 	});
-	std::vector<Received> received = filter<Received>(s.serverEvents);
+	std::vector<Received> received;
+	double end = timer::getTime() + 5;
+	while ((received = filter<Received>(s.serverEvents)).empty() && timer::getTime() < end)
+		proxy.updateServer();
 	CHECK_EQ(received.size(), 1u);
 	CHECK_EQ(received.at(0).message.size(), (size_t) fragments - 1);
 	double waitingTime = proxy.getUpdateTime(repeat(fragments + 2));
