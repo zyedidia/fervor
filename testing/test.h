@@ -60,6 +60,7 @@ std::string describe(const T &value)
 
 inline std::string describe(Vec2 v) { return describe(v.x) + ", " + describe(v.y); }
 inline std::string describe(Vec3 v) { return describe(v.x) + ", " + describe(v.y) + ", " + describe(v.z); }
+inline std::string describe(const Quat &q) { return describe(q.x) + ", " + describe(q.y) + ", " + describe(q.z) + ", " + describe(q.w); }
 inline std::string describe(Size s) { return describe(s.width) + "x" + describe(s.height); }
 inline std::string describe(const Color &c) { return describe(c.r) + ", " + describe(c.g) + ", " + describe(c.b) + ", " + describe(c.a); }
 inline std::string describe(const Object &object) { return object ? "object" : "empty"; }

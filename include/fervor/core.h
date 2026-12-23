@@ -89,9 +89,35 @@ struct Vec3
 	Vec3 operator+(Vec3 v) const { return {x + v.x, y + v.y, z + v.z}; }
 	Vec3 operator-(Vec3 v) const { return {x - v.x, y - v.y, z - v.z}; }
 	Vec3 operator*(float s) const { return {x * s, y * s, z * s}; }
+	Vec3 operator/(float s) const { return {x / s, y / s, z / s}; }
 	Vec3 operator-() const { return {-x, -y, -z}; }
+	Vec3 &operator+=(Vec3 v) { return *this = *this + v; }
+	Vec3 &operator-=(Vec3 v) { return *this = *this - v; }
+	Vec3 &operator*=(float s) { return *this = *this * s; }
 	bool operator==(Vec3 v) const { return x == v.x && y == v.y && z == v.z; }
 	bool operator!=(Vec3 v) const { return !(*this == v); }
+};
+
+// A rotation in three dimensions. The default is no rotation. The math module has
+// functions that create rotations.
+struct Quat
+{
+	float x = 0, y = 0, z = 0, w = 1;
+
+	// The result rotates by q first.
+	Quat operator*(const Quat &q) const
+	{
+		return {w * q.x + x * q.w + y * q.z - z * q.y, w * q.y - x * q.z + y * q.w + z * q.x,
+			w * q.z + x * q.y - y * q.x + z * q.w, w * q.w - x * q.x - y * q.y - z * q.z};
+	}
+	Vec3 operator*(Vec3 v) const
+	{
+		Quat r = *this * Quat{v.x, v.y, v.z, 0} * inverse();
+		return {r.x, r.y, r.z};
+	}
+	Quat inverse() const { return {-x, -y, -z, w}; }
+	bool operator==(const Quat &q) const { return x == q.x && y == q.y && z == q.z && w == q.w; }
+	bool operator!=(const Quat &q) const { return !(*this == q); }
 };
 
 struct Vec4

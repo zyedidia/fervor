@@ -15,6 +15,20 @@ enum class MatrixLayout
 };
 FERVOR_ENUM(MatrixLayout);
 
+FERVOR_API float dot(Vec3 a, Vec3 b);
+FERVOR_API Vec3 cross(Vec3 a, Vec3 b);
+FERVOR_API float length(Vec3 v);
+// Returns a vector with a length of 1, or the same vector if it is zero.
+FERVOR_API Vec3 normalize(Vec3 v);
+
+// Returns a counterclockwise rotation when looking against the axis.
+FERVOR_API Quat rotation(Vec3 axis, float angle);
+// Returns the rotation of something that looks along the negative Z axis, like
+// cameras, when it should look in a direction.
+FERVOR_API Quat lookRotation(Vec3 forward, Vec3 up = {0, 1, 0});
+// Interpolates between two rotations.
+FERVOR_API Quat slerp(const Quat &a, const Quat &b, float t);
+
 // A 4x4 matrix with helpers for 2D transformations. Unlike LOVE's Transform
 // this is a plain value.
 class FERVOR_API Transform
@@ -23,6 +37,9 @@ public:
 	// Creates an identity transform.
 	Transform();
 	Transform(float x, float y, float angle = 0, float sx = 1, float sy = SAME_SCALE, float ox = 0, float oy = 0, float kx = 0, float ky = 0);
+
+	// Creates a transform in three dimensions that scales first and moves last.
+	Transform(Vec3 position, const Quat &rotation, Vec3 scale = {1, 1, 1});
 
 	// Creates a transform from 16 elements.
 	static Transform fromMatrix(const float *elements, MatrixLayout layout = MatrixLayout::RowMajor);

@@ -917,20 +917,6 @@ love::Type ClientObject::type("Client", &love::Object::type);
 ServerObject *server(const Server &handle) { return get<ServerObject>(handle); }
 ClientObject *client(const Client &handle) { return get<ClientObject>(handle); }
 
-template <typename E, size_t N>
-bool findName(const char *const (&names)[N], const std::string &name, E &value)
-{
-	for (size_t i = 0; i < N; i++)
-	{
-		if (name == names[i])
-		{
-			value = (E) i;
-			return true;
-		}
-	}
-	return false;
-}
-
 const char *const DELIVERY_NAMES[] = {"reliable", "unreliable"};
 const char *const REASON_NAMES[] = {"closed", "unreachable", "lost", "serverfull", "versionmismatch", "invaliddata"};
 const char *const STATE_NAMES[] = {"connecting", "connected", "disconnected"};

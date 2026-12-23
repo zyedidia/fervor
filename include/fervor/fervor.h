@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio.h"
+#include "audio3d.h"
 #include "core.h"
 #include "data.h"
 #include "event.h"
@@ -15,6 +16,7 @@
 #include "mouse.h"
 #include "network.h"
 #include "physics.h"
+#include "physics3d.h"
 #include "sensor.h"
 #include "sound.h"
 #include "steam.h"

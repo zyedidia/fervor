@@ -72,6 +72,36 @@ if(EMSCRIPTEN)
 endif()
 fervor_add_dependency(SDL3 SDL3)
 
+# Jolt's own project sets compiler flags and CPU features for its programs, so the
+# sources are compiled here instead. FERVOR_JOLT_DIR can point to an existing
+# checkout.
+set(FERVOR_JOLT_DIR "" CACHE PATH "Existing checkout of Jolt Physics")
+if(FERVOR_JOLT_DIR)
+	set(FETCHCONTENT_SOURCE_DIR_JOLT "${FERVOR_JOLT_DIR}")
+endif()
+# This is version 5.7.0.
+FetchContent_Declare(jolt
+	URL https://github.com/jrouwe/JoltPhysics/archive/cf16769bb0ede9c45d57d06068ff0689e9702f5c.tar.gz
+	URL_HASH SHA256=4a6b3fed152fd0fa3d9a855f0e8ed06e74ecd5fa1021ae2e1fc3249c30d769bd
+	SOURCE_SUBDIR Jolt
+)
+FetchContent_MakeAvailable(jolt)
+file(GLOB_RECURSE JOLT_SOURCES "${jolt_SOURCE_DIR}/Jolt/*.cpp")
+list(FILTER JOLT_SOURCES EXCLUDE REGEX "/Jolt/(Compute|Shaders)/")
+add_library(fervor_jolt STATIC ${JOLT_SOURCES})
+target_include_directories(fervor_jolt SYSTEM PUBLIC "${jolt_SOURCE_DIR}")
+target_compile_definitions(fervor_jolt PUBLIC
+	JPH_OBJECT_LAYER_BITS=64
+	JPH_CROSS_PLATFORM_DETERMINISTIC
+	$<$<CONFIG:Debug>:JPH_ENABLE_ASSERTS>
+)
+if(MSVC)
+	target_compile_options(fervor_jolt PRIVATE /W0 /MP)
+else()
+	# Combining operations would change the results on some processors.
+	target_compile_options(fervor_jolt PRIVATE -w -ffp-contract=off)
+endif()
+
 add_library(fervor_deps INTERFACE)
 target_link_libraries(fervor_deps INTERFACE
 	SDL3-static
@@ -83,6 +113,7 @@ target_link_libraries(fervor_deps INTERFACE
 	vorbis-static
 	ogg-static
 	zlibstatic
+	fervor_jolt
 )
 
 if(EMSCRIPTEN)

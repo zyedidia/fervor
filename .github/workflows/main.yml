@@ -64,7 +64,7 @@ jobs:
       if: runner.os != 'Linux'
       env:
         FERVOR_TEST_HEADLESS: 1
-      run: ctest --test-dir build -C Release --output-on-failure -R "^(core|math|data|filesystem|image|sound|thread|physics|network)$"
+      run: ctest --test-dir build -C Release --output-on-failure -R "^(core|math|data|filesystem|image|sound|thread|physics|physics3d|audio3d|network)$"
     # The virtual GPU of the runner is not a supported configuration, so failures
     # do not fail the job.
     - name: Test with Metal

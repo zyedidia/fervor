@@ -85,6 +85,11 @@ add_library(fervor::fervor ALIAS fervor)
 target_sources(fervor PRIVATE ${LOVE_SOURCES} ${FERVOR_SOURCES}
 	PUBLIC FILE_SET HEADERS BASE_DIRS include FILES ${FERVOR_HEADERS})
 target_compile_features(fervor PUBLIC cxx_std_17)
+# Parts of Jolt are compiled here too, and have to give the same results.
+if(NOT MSVC)
+	file(GLOB PHYSICS3D_SOURCES CONFIGURE_DEPENDS src/fervor/physics3d/*.cpp)
+	set_source_files_properties(${PHYSICS3D_SOURCES} PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+endif()
 target_compile_definitions(fervor PRIVATE
 	FERVOR_BUILD
 	FERVOR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}

@@ -30,7 +30,7 @@ else()
 	# archive with everything in it.
 	set(FERVOR_BUNDLE "${CMAKE_BINARY_DIR}/bundle/libfervor.a")
 	set(BUNDLED_TARGETS fervor fervor_libraries SDL3-static freetype harfbuzz modplug-static
-		theora-static vorbisfile-static vorbis-static ogg-static zlibstatic)
+		theora-static vorbisfile-static vorbis-static ogg-static zlibstatic fervor_jolt)
 	set(BUNDLE_SCRIPT "CREATE ${FERVOR_BUNDLE}\n")
 	foreach(BUNDLED ${BUNDLED_TARGETS})
 		string(APPEND BUNDLE_SCRIPT "ADDLIB $<TARGET_FILE:${BUNDLED}>\n")

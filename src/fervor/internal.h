@@ -120,6 +120,29 @@ std::vector<To> convertAll(const std::vector<From> &values)
 	return result;
 }
 
+// These convert enums whose values are the indices of names, counted from the first
+// value.
+template <typename E, size_t N>
+const char *getName(const char *const (&names)[N], E value, int first = 0)
+{
+	int index = static_cast<int>(value) - first;
+	return index >= 0 && index < (int) N ? names[index] : "unknown";
+}
+
+template <typename E, size_t N>
+bool findName(const char *const (&names)[N], const std::string &name, E &value, int first = 0)
+{
+	for (size_t i = 0; i < N; i++)
+	{
+		if (name == names[i])
+		{
+			value = static_cast<E>(first + (int) i);
+			return true;
+		}
+	}
+	return false;
+}
+
 namespace timer
 {
 

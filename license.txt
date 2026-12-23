@@ -35,6 +35,11 @@ This distribution contains code from the following projects (full license text b
 	Copyright 2015-2021 Arm Limited
 	Copyright 2016-2021 The Brenwill Workshop Ltd.
 
+- Jolt Physics
+	Website: https://github.com/jrouwe/JoltPhysics
+	License: MIT/Expat
+	Copyright 2021 Jorrit Rouwe
+
  - Kepler Project's lua-compat-5.3
 	Website: https://github.com/keplerproject/lua-compat-5.3
 	License: MIT/Expat

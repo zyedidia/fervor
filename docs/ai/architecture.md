@@ -70,6 +70,7 @@ is removed, and a C++ API takes the place of the Lua API.
   for their mipmaps.
 - `fervor::network` takes the place of enet and LuaSocket. See `networking.md`.
   https is vendored in `src/libraries`, but not built.
+- `fervor::physics3d` and `fervor::audio3d` have no equivalent. See `3d.md`.
 - Text input is off until `keyboard::setTextInput(true)`, as in LOVE 12.
 
 ## Names
@@ -105,5 +106,5 @@ The engine code is modified in these places:
 - Code within `LOVE_EMSCRIPTEN`, and the case of some Windows headers
 
 Dependencies are built from a pinned commit of love2d/megasource, which
-`cmake/Dependencies.cmake` downloads. Set `FERVOR_MEGASOURCE_DIR` to use a local
-copy.
+`cmake/Dependencies.cmake` downloads, together with Jolt Physics. Set
+`FERVOR_MEGASOURCE_DIR` and `FERVOR_JOLT_DIR` to use local copies.

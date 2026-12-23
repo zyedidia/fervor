@@ -120,3 +120,41 @@ TEST(math, noise)
 	CHECK_NEAR(math::simplexNoise(1043, 31.123, 999), 0.265, 0.005);
 	CHECK_NEAR(math::simplexNoise(99.222, 10067, 8, 1843), 0.535, 0.005);
 }
+
+static void checkVector(Vec3 actual, Vec3 expected, int line)
+{
+	check(math::length(actual - expected) < 0.0001f, describe(actual) + " is close to " + describe(expected), __FILE__, line);
+}
+
+TEST(math, rotations)
+{
+	CHECK_EQ(math::dot({1, 2, 3}, {4, 5, 6}), 32);
+	CHECK_EQ(math::cross({1, 0, 0}, {0, 1, 0}), (Vec3{0, 0, 1}));
+	CHECK_EQ(math::length({3, 4, 0}), 5);
+	CHECK_EQ(math::normalize({}), (Vec3{}));
+
+	// Rotations are combined from right to left.
+	Quat x = math::rotation({1, 0, 0}, PI / 2), y = math::rotation({0, 5, 0}, PI / 2);
+	checkVector(x * Vec3{0, 1, 0}, {0, 0, 1}, __LINE__);
+	checkVector(y * Vec3{0, 0, 1}, {1, 0, 0}, __LINE__);
+	checkVector((y * x) * Vec3{0, 1, 0}, {1, 0, 0}, __LINE__);
+	checkVector(x.inverse() * (x * Vec3{1, 2, 3}), {1, 2, 3}, __LINE__);
+
+	for (Vec3 forward : {Vec3{0, 0, -1}, Vec3{0, 0, 1}, Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{1, 2, 3}, Vec3{-3, -1, 2}, Vec3{0, 1, 0}, Vec3{0, -2, 0}})
+	{
+		Quat q = math::lookRotation(forward);
+		checkVector(q * Vec3{0, 0, -1}, math::normalize(forward), __LINE__);
+		CHECK((q * Vec3{0, 1, 0}).y > -0.0001f);
+		CHECK_NEAR((q * Vec3{1, 0, 0}).y, 0, 0.0001);
+	}
+	CHECK_EQ(math::lookRotation({}), Quat());
+
+	checkVector(math::slerp({}, x, 0.5f) * Vec3{0, 1, 0}, math::normalize({0, 1, 1}), __LINE__);
+	checkVector(math::slerp(x, {-x.x, -x.y, -x.z, -x.w}, 0.5f) * Vec3{0, 1, 0}, {0, 0, 1}, __LINE__);
+
+	math::Transform transform({1, 2, 3}, y, {2, 2, 2});
+	CHECK_NEAR(transform(0, 2), 2, 0.0001);
+	CHECK_NEAR(transform(2, 0), -2, 0.0001);
+	CHECK_EQ(transform(1, 3), 2);
+	CHECK_EQ(transform(3, 3), 1);
+}
