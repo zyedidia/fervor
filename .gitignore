@@ -11,3 +11,5 @@ CMakeUserPresets.json
 *.rej
 *.swp
 *~
+
+PATCH-*

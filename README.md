@@ -10,9 +10,6 @@ In my opinion, LOVE is close to the best game engine out there, but I would
 rather my games be written in C++ than Lua for performance reasons and for
 static typing.
 
-The game engine is primarily meant to be used by AI agents to write games. It's
-perfectly usable by humans too, but documentation for humans is sparse.
-
 # Features
 
 * First-class platform support for macOS, Linux, Windows, and web browsers.
