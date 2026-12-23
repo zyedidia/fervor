@@ -62,3 +62,8 @@ uploads the packages as artifacts.
 - The macOS package is a universal binary. OpenAL Soft is built without SIMD in
   that case, because it checks for SSE and NEON once for both architectures.
 - The `sanitizer` job runs all tests in a debug build with AddressSanitizer.
+
+`.github/workflows/release.yml` is started manually. It runs the jobs of
+`main.yml` and creates a GitHub release with the packages. The tag comes from
+the project version in `CMakeLists.txt`, and the workflow fails if it already
+exists.

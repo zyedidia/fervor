@@ -1,5 +1,5 @@
 name: continuous-integration
-on: [push, pull_request]
+on: [push, pull_request, workflow_call]
 
 permissions:
   contents: read
@@ -87,9 +87,10 @@ jobs:
         cmake --build build-examples --config Release
     - name: Package
       run: tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
-    # Uploads fail when the storage quota of the account is used up.
+    # Uploads fail when the storage quota of the account is used up. This only
+    # matters for releases, which are started manually.
     - uses: actions/upload-artifact@v7
-      continue-on-error: true
+      continue-on-error: ${{ github.event_name != 'workflow_dispatch' }}
       with:
         retention-days: 7
         name: fervor-${{ matrix.name }}
@@ -155,9 +156,10 @@ jobs:
         cmake --build build-examples
     - name: Package
       run: tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
-    # Uploads fail when the storage quota of the account is used up.
+    # Uploads fail when the storage quota of the account is used up. This only
+    # matters for releases, which are started manually.
     - uses: actions/upload-artifact@v7
-      continue-on-error: true
+      continue-on-error: ${{ github.event_name != 'workflow_dispatch' }}
       with:
         retention-days: 7
         name: fervor-${{ matrix.name }}
