@@ -51,8 +51,8 @@ must use a compatible Emscripten version, because the library is static.
 
 ## CI
 
-`.github/workflows/main.yml` builds, tests and packages every platform, and
-uploads the packages as artifacts.
+`.github/workflows/main.yml` builds, tests and packages every platform. It only
+uploads the packages as artifacts when the release workflow calls it.
 
 - Linux is built in an Ubuntu 22.04 container, so that packages work on systems
   with glibc 2.35 or newer.

@@ -87,10 +87,9 @@ jobs:
         cmake --build build-examples --config Release
     - name: Package
       run: tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
-    # Uploads fail when the storage quota of the account is used up. This only
-    # matters for releases, which are started manually.
+    # The release workflow is started manually and needs the packages.
     - uses: actions/upload-artifact@v7
-      continue-on-error: ${{ github.event_name != 'workflow_dispatch' }}
+      if: github.event_name == 'workflow_dispatch'
       with:
         retention-days: 7
         name: fervor-${{ matrix.name }}
@@ -156,10 +155,9 @@ jobs:
         cmake --build build-examples
     - name: Package
       run: tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
-    # Uploads fail when the storage quota of the account is used up. This only
-    # matters for releases, which are started manually.
+    # The release workflow is started manually and needs the packages.
     - uses: actions/upload-artifact@v7
-      continue-on-error: ${{ github.event_name != 'workflow_dispatch' }}
+      if: github.event_name == 'workflow_dispatch'
       with:
         retention-days: 7
         name: fervor-${{ matrix.name }}
