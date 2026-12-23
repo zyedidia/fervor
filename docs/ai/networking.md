@@ -106,8 +106,23 @@ The files of ENet have these changes:
 - `unix.c`, `win32.c`: Datagrams without data, and errors about programs that do
   not listen anymore, do not end receiving.
 
-A client that sends the same packets again and again can still use a lot of CPU
-time, because ENet searches a list for each of them.
+ENet searches lists of packets for every packet that arrives, which would let one
+client use all of the CPU time by sending packets that have to pass many others.
+These changes keep the searches short:
+
+- `enet_peer_find_incoming_reliable_command` starts close to the position. For each
+  block of 64 sequence numbers, `incomingReliableBlocks` has the last packet.
+- `enet_peer_remove_covered_commands` removes packets whose sequence numbers belong to
+  a message with fragments. They would stay in the list and block the channel.
+- At most 128 unreliable packets can wait in a channel. The ones of `udp.cpp` usually
+  do not wait, because ENet only sends a reliable packet in their channels after
+  65535 unreliable ones.
+- `sentReliableNumbers` has a bit for each packet that was sent, so that
+  acknowledgements of others are ignored without a search.
+
+The tests `network.repeatedDatagrams` and `network.overlappingFragments` cover the
+first two. Unreliable fragments also need at least one byte each, like reliable
+ones, because the memory for tracking them does not count as waiting.
 
 ### Browsers
 

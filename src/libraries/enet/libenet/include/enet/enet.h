@@ -236,7 +236,11 @@ enum
    ENET_PEER_FREE_UNSEQUENCED_WINDOWS     = 32,
    ENET_PEER_RELIABLE_WINDOWS             = 16,
    ENET_PEER_RELIABLE_WINDOW_SIZE         = 0x1000,
-   ENET_PEER_FREE_RELIABLE_WINDOWS        = 8
+   ENET_PEER_FREE_RELIABLE_WINDOWS        = 8,
+   ENET_PEER_SEQUENCE_NUMBERS             = 0x10000,
+   ENET_PEER_RELIABLE_BLOCK_SIZE          = 64,
+   ENET_PEER_RELIABLE_BLOCKS              = ENET_PEER_SEQUENCE_NUMBERS / ENET_PEER_RELIABLE_BLOCK_SIZE,
+   ENET_PEER_MAXIMUM_WAITING_UNRELIABLE   = 128
 };
 
 typedef struct _ENetChannel
@@ -249,6 +253,8 @@ typedef struct _ENetChannel
    enet_uint16  incomingUnreliableSequenceNumber;
    ENetList     incomingReliableCommands;
    ENetList     incomingUnreliableCommands;
+   ENetIncomingCommand ** incomingReliableBlocks; /**< the last waiting command in each block of sequence numbers, or NULL if none ever waited */
+   enet_uint32 * sentReliableNumbers;             /**< a bit for each sequence number that was sent and not acknowledged, or NULL if there never was one */
 } ENetChannel;
 
 typedef enum _ENetPeerFlag
@@ -324,6 +330,7 @@ typedef struct _ENetPeer
    enet_uint32   unsequencedWindow [ENET_PEER_UNSEQUENCED_WINDOW_SIZE / 32]; 
    enet_uint32   eventData;
    size_t        totalWaitingData;
+   enet_uint32 * sentReliableNumbers;               /**< like the one of channels, for commands without a channel */
 } ENetPeer;
 
 /** An ENet packet compressor for compressing UDP packets before socket sends or receives.
@@ -595,6 +602,8 @@ extern int                   enet_peer_has_outgoing_commands (ENetPeer *);
 extern void                  enet_peer_setup_outgoing_command (ENetPeer *, ENetOutgoingCommand *);
 extern ENetOutgoingCommand * enet_peer_queue_outgoing_command (ENetPeer *, const ENetProtocol *, ENetPacket *, enet_uint32, enet_uint16);
 extern ENetIncomingCommand * enet_peer_queue_incoming_command (ENetPeer *, const ENetProtocol *, const void *, size_t, enet_uint32, enet_uint32);
+extern ENetListIterator      enet_peer_find_incoming_reliable_command (ENetChannel *, enet_uint16);
+extern enet_uint32 **        enet_peer_get_sent_reliable_numbers (ENetPeer *, enet_uint8);
 extern ENetAcknowledgement * enet_peer_queue_acknowledgement (ENetPeer *, const ENetProtocol *, enet_uint16);
 extern void                  enet_peer_dispatch_incoming_unreliable_commands (ENetPeer *, ENetChannel *, ENetIncomingCommand *);
 extern void                  enet_peer_dispatch_incoming_reliable_commands (ENetPeer *, ENetChannel *, ENetIncomingCommand *);

@@ -482,6 +482,14 @@ public:
 	void setLoss(double value) { *loss = value; }
 	std::string getAddress() const { return "udp://127.0.0.1:" + std::to_string(getPort(proxy)); }
 
+	static int getPort(int socket)
+	{
+		sockaddr_in address = {};
+		socklen_t length = sizeof(address);
+		getsockname(socket, (sockaddr *) &address, &length);
+		return ntohs(address.sin_port);
+	}
+
 	static int createSocket()
 	{
 		int result = socket(AF_INET, SOCK_DGRAM, 0);
@@ -500,14 +508,6 @@ public:
 	}
 
 private:
-	static int getPort(int socket)
-	{
-		sockaddr_in address = {};
-		socklen_t length = sizeof(address);
-		getsockname(socket, (sockaddr *) &address, &length);
-		return ntohs(address.sin_port);
-	}
-
 	static void run(int proxy, int serverPort, const std::atomic<double> &loss, double maxDelay)
 	{
 		sockaddr_in server = getLocalAddress(serverPort), client = {};
@@ -541,6 +541,186 @@ private:
 	std::shared_ptr<std::atomic<double>> loss;
 	thread::Thread worker;
 };
+
+// Connects a client through this program, which can hold back, repeat and create
+// datagrams.
+class DatagramProxy
+{
+public:
+	DatagramProxy(Session &session)
+		: session(session)
+		, proxy(LossyNetwork::createSocket())
+	{
+		std::string address = getClientAddress(session.server);
+		server = LossyNetwork::getLocalAddress(std::stoi(address.substr(address.rfind(':') + 1)));
+		session.connect("udp://127.0.0.1:" + std::to_string(LossyNetwork::getPort(proxy)));
+		CHECK(session.wait([&]()
+		{
+			for (const std::string &datagram : receive())
+				send(datagram);
+			return session.clients[0].getState() == ClientState::Connected;
+		}));
+	}
+
+	~DatagramProxy() { ::close(proxy); }
+
+	// Returns the datagrams of the client, and forwards those of the server.
+	std::vector<std::string> receive()
+	{
+		std::vector<std::string> result;
+		char buffer[2048];
+		sockaddr_in from = {};
+		socklen_t length = sizeof(from);
+		ssize_t size;
+		while ((size = recvfrom(proxy, buffer, sizeof(buffer), MSG_DONTWAIT, (sockaddr *) &from, &length)) >= 0)
+		{
+			if (from.sin_port == server.sin_port)
+				sendto(proxy, buffer, (size_t) size, 0, (const sockaddr *) &client, sizeof(client));
+			else
+			{
+				client = from;
+				result.emplace_back(buffer, (size_t) size);
+			}
+		}
+		return result;
+	}
+
+	void send(const std::string &datagram)
+	{
+		sendto(proxy, datagram.data(), datagram.size(), 0, (const sockaddr *) &server, sizeof(server));
+	}
+
+	void updateServer()
+	{
+		while (auto e = session.server.poll())
+			session.serverEvents.push_back(*e);
+		receive();
+	}
+
+	// Returns the median time of updates in which the server receives a datagram
+	// several times. It does not depend on what else the computer does.
+	double getUpdateTime(const std::string &datagram)
+	{
+		std::vector<double> times;
+		for (int i = 0; i < 200; i++)
+		{
+			for (int j = 0; j < 20; j++)
+				send(datagram);
+			double start = timer::getTime();
+			updateServer();
+			times.push_back(timer::getTime() - start);
+		}
+		std::sort(times.begin(), times.end());
+		return times[times.size() / 2];
+	}
+
+private:
+	Session &session;
+	int proxy;
+	sockaddr_in server = {}, client = {};
+};
+
+TEST(network, repeatedDatagrams)
+{
+	// Someone can hold back the first message and repeat others, which wait for it.
+	// This must not take much longer than repeating messages that arrived.
+	const int COUNT = 2000;
+	Session s("udp://*:0");
+	DatagramProxy proxy(s);
+	for (int i = 0; i < COUNT; i++)
+		s.clients[0].send(toMessage(i));
+	s.clients[0].poll();
+	std::vector<std::string> datagrams = proxy.receive();
+	CHECK(datagrams.size() > 10);
+	for (size_t i = 1; i < datagrams.size(); i++)
+		proxy.send(datagrams[i]);
+	double waitingTime = proxy.getUpdateTime(datagrams.at(1));
+	CHECK(filter<Received>(s.serverEvents).empty());
+	proxy.send(datagrams[0]);
+	double arrivedTime = proxy.getUpdateTime(datagrams[1]);
+	CHECK(waitingTime < arrivedTime * 10);
+
+	// Every message arrives once and in order.
+	std::vector<Received> received = filter<Received>(s.serverEvents);
+	CHECK_EQ(received.size(), (size_t) COUNT);
+	bool inOrder = true;
+	for (size_t i = 0; i < received.size(); i++)
+		inOrder = inOrder && toInt(received[i].message) == (int) i;
+	CHECK(inOrder);
+}
+
+TEST(network, overlappingFragments)
+{
+	// Messages wait, and then the fragments of another one have the same sequence
+	// numbers. They must not stay in the list that is searched for new ones.
+	const int COUNT = 6000, CHANNEL = 1;
+	Session s("udp://*:0");
+	DatagramProxy proxy(s);
+	s.clients[0].send({1});
+	s.clients[0].poll();
+	// The first two bytes identify the connection. The highest bit adds a time.
+	std::string header = proxy.receive().at(0).substr(0, 2);
+	header[0] &= 0x7F;
+
+	auto write = [](std::string &datagram, uint32_t value, int bytes)
+	{
+		for (int i = bytes - 1; i >= 0; i--)
+			datagram += (char) (value >> (i * 8));
+	};
+	// Sends the commands that a function adds, with several in each datagram.
+	auto sendAll = [&](int count, const std::function<void(std::string &, int)> &add)
+	{
+		std::string datagram = header;
+		for (int i = 0; i < count; i++)
+		{
+			add(datagram, i);
+			if (datagram.size() < 1300 && i < count - 1)
+				continue;
+			proxy.send(datagram);
+			proxy.updateServer();
+			datagram = header;
+		}
+	};
+	auto addMessage = [&](std::string &datagram, int number)
+	{
+		write(datagram, 6, 1);
+		write(datagram, CHANNEL, 1);
+		write(datagram, number, 2);
+		write(datagram, 0, 2);
+	};
+	auto repeat = [&](int number)
+	{
+		std::string datagram = header;
+		while (datagram.size() < 1300)
+			addMessage(datagram, number);
+		return datagram;
+	};
+
+	int fragments = COUNT + 10;
+	sendAll(1, [&](std::string &datagram, int) { addMessage(datagram, fragments + 30); });
+	sendAll(COUNT, [&](std::string &datagram, int i) { addMessage(datagram, i + 2); });
+	sendAll(fragments, [&](std::string &datagram, int i)
+	{
+		write(datagram, 8, 1);
+		write(datagram, CHANNEL, 1);
+		write(datagram, i + 1, 2);
+		write(datagram, 1, 2);
+		write(datagram, 1, 2);
+		write(datagram, fragments, 4);
+		write(datagram, i, 4);
+		write(datagram, fragments, 4);
+		write(datagram, i, 4);
+		// The first byte is the type of a reliable message and its channel.
+		write(datagram, i == 0 ? CHANNEL << 4 | 3 : 0, 1);
+	});
+	std::vector<Received> received = filter<Received>(s.serverEvents);
+	CHECK_EQ(received.size(), 1u);
+	CHECK_EQ(received.at(0).message.size(), (size_t) fragments - 1);
+	double waitingTime = proxy.getUpdateTime(repeat(fragments + 2));
+	double arrivedTime = proxy.getUpdateTime(repeat(1));
+	CHECK(waitingTime < arrivedTime * 10);
+	CHECK_EQ(s.server.getPeers().size(), 1u);
+}
 
 TEST(network, packetLoss)
 {

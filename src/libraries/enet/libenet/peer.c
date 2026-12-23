@@ -350,6 +350,11 @@ enet_peer_reset_queues (ENetPeer * peer)
         {
             enet_peer_reset_incoming_commands (peer, & channel -> incomingReliableCommands);
             enet_peer_reset_incoming_commands (peer, & channel -> incomingUnreliableCommands);
+
+            if (channel -> incomingReliableBlocks != NULL)
+              enet_free (channel -> incomingReliableBlocks);
+            if (channel -> sentReliableNumbers != NULL)
+              enet_free (channel -> sentReliableNumbers);
         }
 
         enet_free (peer -> channels);
@@ -357,6 +362,10 @@ enet_peer_reset_queues (ENetPeer * peer)
 
     peer -> channels = NULL;
     peer -> channelCount = 0;
+
+    if (peer -> sentReliableNumbers != NULL)
+      enet_free (peer -> sentReliableNumbers);
+    peer -> sentReliableNumbers = NULL;
 }
 
 void
@@ -815,6 +824,28 @@ enet_peer_dispatch_incoming_unreliable_commands (ENetPeer * peer, ENetChannel * 
     enet_peer_remove_incoming_commands (peer, & channel -> incomingUnreliableCommands, enet_list_begin (& channel -> incomingUnreliableCommands), droppedCommand, queuedCommand);
 }
 
+/* Removes the commands whose sequence numbers belong to the fragments of a command
+   that is complete. They cannot be dispatched, and all searches would pass them. */
+static void
+enet_peer_remove_covered_commands (ENetPeer * peer, ENetChannel * channel, ENetIncomingCommand * incomingCommand)
+{
+    ENetListIterator nextCommand;
+
+    while ((nextCommand = enet_list_next (& incomingCommand -> incomingCommandList)) != enet_list_end (& channel -> incomingReliableCommands))
+    {
+       ENetIncomingCommand * coveredCommand = (ENetIncomingCommand *) nextCommand;
+       enet_uint32 block = coveredCommand -> reliableSequenceNumber / ENET_PEER_RELIABLE_BLOCK_SIZE;
+
+       if ((enet_uint16) (channel -> incomingReliableSequenceNumber - coveredCommand -> reliableSequenceNumber) >= incomingCommand -> fragmentCount - 1)
+         break;
+
+       if (channel -> incomingReliableBlocks != NULL && channel -> incomingReliableBlocks [block] == coveredCommand)
+         channel -> incomingReliableBlocks [block] = NULL;
+
+       enet_peer_remove_incoming_commands (peer, & channel -> incomingReliableCommands, nextCommand, enet_list_next (nextCommand), NULL);
+    }
+}
+
 void
 enet_peer_dispatch_incoming_reliable_commands (ENetPeer * peer, ENetChannel * channel, ENetIncomingCommand * queuedCommand)
 {
@@ -832,8 +863,16 @@ enet_peer_dispatch_incoming_reliable_commands (ENetPeer * peer, ENetChannel * ch
 
        channel -> incomingReliableSequenceNumber = incomingCommand -> reliableSequenceNumber;
 
+       if (channel -> incomingReliableBlocks != NULL &&
+           channel -> incomingReliableBlocks [incomingCommand -> reliableSequenceNumber / ENET_PEER_RELIABLE_BLOCK_SIZE] == incomingCommand)
+         channel -> incomingReliableBlocks [incomingCommand -> reliableSequenceNumber / ENET_PEER_RELIABLE_BLOCK_SIZE] = NULL;
+
        if (incomingCommand -> fragmentCount > 0)
-         channel -> incomingReliableSequenceNumber += incomingCommand -> fragmentCount - 1;
+       {
+          channel -> incomingReliableSequenceNumber += incomingCommand -> fragmentCount - 1;
+
+          enet_peer_remove_covered_commands (peer, channel, incomingCommand);
+       }
     } 
 
     if (currentCommand == enet_list_begin (& channel -> incomingReliableCommands))
@@ -852,6 +891,67 @@ enet_peer_dispatch_incoming_reliable_commands (ENetPeer * peer, ENetChannel * ch
 
     if (! enet_list_empty (& channel -> incomingUnreliableCommands))
        enet_peer_dispatch_incoming_unreliable_commands (peer, channel, queuedCommand);
+}
+
+/* Returns the command from which to search backwards for a sequence number. Waiting
+   commands are sorted, and all commands behind the returned one come later. */
+ENetListIterator
+enet_peer_find_incoming_reliable_command (ENetChannel * channel, enet_uint16 reliableSequenceNumber)
+{
+    enet_uint32 block = reliableSequenceNumber / ENET_PEER_RELIABLE_BLOCK_SIZE,
+                firstBlock = channel -> incomingReliableSequenceNumber / ENET_PEER_RELIABLE_BLOCK_SIZE;
+
+    if (channel -> incomingReliableBlocks == NULL)
+      return enet_list_previous (enet_list_end (& channel -> incomingReliableCommands));
+
+    while (channel -> incomingReliableBlocks [block] == NULL)
+    {
+       if (block == firstBlock)
+         return enet_list_end (& channel -> incomingReliableCommands);
+
+       block = (block + ENET_PEER_RELIABLE_BLOCKS - 1) % ENET_PEER_RELIABLE_BLOCKS;
+    }
+
+    return & channel -> incomingReliableBlocks [block] -> incomingCommandList;
+}
+
+/* Has to be called before inserting a command behind another one. */
+static void
+enet_peer_index_incoming_reliable_command (ENetChannel * channel, ENetListIterator previousCommand, ENetIncomingCommand * incomingCommand)
+{
+    enet_uint32 block = incomingCommand -> reliableSequenceNumber / ENET_PEER_RELIABLE_BLOCK_SIZE;
+
+    if (channel -> incomingReliableBlocks == NULL)
+    {
+       /* The index has to contain all commands. */
+       if (! enet_list_empty (& channel -> incomingReliableCommands))
+         return;
+
+       /* Commands that arrive in order do not need an index. */
+       if (incomingCommand -> fragmentCount == 0 &&
+           incomingCommand -> reliableSequenceNumber == (enet_uint16) (channel -> incomingReliableSequenceNumber + 1))
+         return;
+
+       channel -> incomingReliableBlocks = (ENetIncomingCommand **) enet_malloc (ENET_PEER_RELIABLE_BLOCKS * sizeof (ENetIncomingCommand *));
+       if (channel -> incomingReliableBlocks == NULL)
+         return;
+       memset (channel -> incomingReliableBlocks, 0, ENET_PEER_RELIABLE_BLOCKS * sizeof (ENetIncomingCommand *));
+    }
+
+    if (channel -> incomingReliableBlocks [block] == NULL ||
+        previousCommand == & channel -> incomingReliableBlocks [block] -> incomingCommandList)
+      channel -> incomingReliableBlocks [block] = incomingCommand;
+}
+
+/* Returns where the sent sequence numbers of a channel are, or NULL if there is no
+   such channel. */
+enet_uint32 **
+enet_peer_get_sent_reliable_numbers (ENetPeer * peer, enet_uint8 channelID)
+{
+    if (channelID == 0xFF)
+      return & peer -> sentReliableNumbers;
+
+    return channelID < peer -> channelCount ? & peer -> channels [channelID].sentReliableNumbers : NULL;
 }
 
 ENetIncomingCommand *
@@ -889,7 +989,7 @@ enet_peer_queue_incoming_command (ENetPeer * peer, const ENetProtocol * command,
        if (reliableSequenceNumber == channel -> incomingReliableSequenceNumber)
          goto discardCommand;
        
-       for (currentCommand = enet_list_previous (enet_list_end (& channel -> incomingReliableCommands));
+       for (currentCommand = enet_peer_find_incoming_reliable_command (channel, reliableSequenceNumber);
             currentCommand != enet_list_end (& channel -> incomingReliableCommands);
             currentCommand = enet_list_previous (currentCommand))
        {
@@ -967,6 +1067,12 @@ enet_peer_queue_incoming_command (ENetPeer * peer, const ENetProtocol * command,
     if (peer -> totalWaitingData >= peer -> host -> maximumWaitingData)
       goto notifyError;
 
+    /* Finding the position of an unreliable command passes the others in its list. */
+    if ((command -> header.command & ENET_PROTOCOL_COMMAND_MASK) != ENET_PROTOCOL_COMMAND_SEND_RELIABLE &&
+        (command -> header.command & ENET_PROTOCOL_COMMAND_MASK) != ENET_PROTOCOL_COMMAND_SEND_FRAGMENT &&
+        enet_list_size (& channel -> incomingUnreliableCommands) >= ENET_PEER_MAXIMUM_WAITING_UNRELIABLE)
+      goto discardCommand;
+
     packet = enet_packet_create (data, dataLength, flags);
     if (packet == NULL)
       goto notifyError;
@@ -1001,6 +1107,17 @@ enet_peer_queue_incoming_command (ENetPeer * peer, const ENetProtocol * command,
        ++ packet -> referenceCount;
       
        peer -> totalWaitingData += enet_packet_waiting_size (packet);
+    }
+
+    switch (command -> header.command & ENET_PROTOCOL_COMMAND_MASK)
+    {
+    case ENET_PROTOCOL_COMMAND_SEND_FRAGMENT:
+    case ENET_PROTOCOL_COMMAND_SEND_RELIABLE:
+       enet_peer_index_incoming_reliable_command (channel, currentCommand, incomingCommand);
+       break;
+
+    default:
+       break;
     }
 
     enet_list_insert (enet_list_next (currentCommand), incomingCommand);

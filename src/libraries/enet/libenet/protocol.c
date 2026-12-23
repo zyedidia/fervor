@@ -223,7 +223,13 @@ enet_protocol_remove_sent_reliable_command (ENetPeer * peer, enet_uint16 reliabl
     ENetOutgoingCommand * outgoingCommand = NULL;
     ENetListIterator currentCommand;
     ENetProtocolCommand commandNumber;
+    enet_uint32 ** sentNumbers = enet_peer_get_sent_reliable_numbers (peer, channelID);
+    enet_uint32 sentBit = 1u << (reliableSequenceNumber % 32);
     int wasSent = 1;
+
+    /* The search below passes all commands if none matches. */
+    if (sentNumbers == NULL || * sentNumbers == NULL || ! ((* sentNumbers) [reliableSequenceNumber / 32] & sentBit))
+      return ENET_PROTOCOL_COMMAND_NONE;
 
     for (currentCommand = enet_list_begin (& peer -> sentReliableCommands);
          currentCommand != enet_list_end (& peer -> sentReliableCommands);
@@ -247,6 +253,8 @@ enet_protocol_remove_sent_reliable_command (ENetPeer * peer, enet_uint16 reliabl
 
     if (outgoingCommand == NULL)
       return ENET_PROTOCOL_COMMAND_NONE;
+
+    (* sentNumbers) [reliableSequenceNumber / 32] &= ~ sentBit;
 
     if (channelID < peer -> channelCount)
     {
@@ -369,6 +377,9 @@ enet_protocol_handle_connect (ENetHost * host, ENetProtocolHeader * header, ENet
         channel -> outgoingUnreliableSequenceNumber = 0;
         channel -> incomingReliableSequenceNumber = 0;
         channel -> incomingUnreliableSequenceNumber = 0;
+
+        channel -> incomingReliableBlocks = NULL;
+        channel -> sentReliableNumbers = NULL;
 
         enet_list_clear (& channel -> incomingReliableCommands);
         enet_list_clear (& channel -> incomingUnreliableCommands);
@@ -583,7 +594,7 @@ enet_protocol_handle_send_fragment (ENetHost * host, ENetPeer * peer, const ENet
         fragmentLength > totalLength - fragmentOffset)
       return -1;
  
-    for (currentCommand = enet_list_previous (enet_list_end (& channel -> incomingReliableCommands));
+    for (currentCommand = enet_peer_find_incoming_reliable_command (channel, startSequenceNumber);
          currentCommand != enet_list_end (& channel -> incomingReliableCommands);
          currentCommand = enet_list_previous (currentCommand))
     {
@@ -695,6 +706,7 @@ enet_protocol_handle_send_unreliable_fragment (ENetHost * host, ENetPeer * peer,
     if (fragmentCount > ENET_PROTOCOL_MAXIMUM_FRAGMENT_COUNT ||
         fragmentNumber >= fragmentCount ||
         totalLength > host -> maximumPacketSize ||
+        totalLength < fragmentCount ||
         fragmentOffset >= totalLength ||
         fragmentLength > totalLength - fragmentOffset)
       return -1;
@@ -1503,6 +1515,19 @@ enet_protocol_check_outgoing_commands (ENetHost * host, ENetPeer * peer, ENetLis
           {
              channel -> usedReliableWindows |= 1 << reliableWindow;
              ++ channel -> reliableWindows [reliableWindow];
+          }
+
+          if (outgoingCommand -> sendAttempts < 1)
+          {
+             enet_uint32 ** sentNumbers = enet_peer_get_sent_reliable_numbers (peer, outgoingCommand -> command.header.channelID);
+             if (sentNumbers != NULL && * sentNumbers == NULL)
+             {
+                * sentNumbers = (enet_uint32 *) enet_malloc (ENET_PEER_SEQUENCE_NUMBERS / 8);
+                if (* sentNumbers != NULL)
+                  memset (* sentNumbers, 0, ENET_PEER_SEQUENCE_NUMBERS / 8);
+             }
+             if (sentNumbers != NULL && * sentNumbers != NULL)
+               (* sentNumbers) [outgoingCommand -> reliableSequenceNumber / 32] |= 1u << (outgoingCommand -> reliableSequenceNumber % 32);
           }
 
           ++ outgoingCommand -> sendAttempts;
