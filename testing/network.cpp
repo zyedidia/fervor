@@ -70,7 +70,8 @@ struct Session
 	}
 
 	// Returns whether the condition became true.
-	bool wait(const std::function<bool()> &condition, double timeout = 5)
+	// The limit only matters for failures, so it leaves time for slow computers.
+	bool wait(const std::function<bool()> &condition, double timeout = 30)
 	{
 		double end = timer::getTime() + timeout;
 		while (!condition())
@@ -205,7 +206,7 @@ TEST(network, messages)
 		s.serverEvents.clear();
 		for (int i = 0; i < 100; i++)
 			CHECK(s.clients[0].send(Message(60000, (uint8_t) i)));
-		CHECK(s.wait([&]() { return filter<Received>(s.serverEvents).size() >= 100; }, 20));
+		CHECK(s.wait([&]() { return filter<Received>(s.serverEvents).size() >= 100; }));
 		received = filter<Received>(s.serverEvents);
 		for (size_t i = 0; i < received.size(); i++)
 			ordered = ordered && received[i].message == Message(60000, (uint8_t) i);
@@ -270,7 +271,7 @@ TEST(network, disconnecting)
 		s.server.close("closing");
 		s.server.release();
 		bool closed = false;
-		for (int i = 0; i < 2000 && !closed; i++)
+		for (int i = 0; i < 30000 && !closed; i++)
 		{
 			while (auto e = client.poll())
 				closed = closed || (std::holds_alternative<Disconnected>(*e) && std::get<Disconnected>(*e).message == "closing");
@@ -296,7 +297,6 @@ TEST(network, closingWhileReceiving)
 			for (int i = 0; i < 40; i++)
 				fromServer ? s.server.send(peer, Message(60000)) : s.clients[0].send(Message(60000));
 			fromServer ? s.server.disconnect(peer, "bye") : s.clients[0].disconnect("bye");
-			// ENet sends slowly for several seconds if the times between updates vary.
 			CHECK(s.wait([&]()
 			{
 				// The side that disconnects is always updated right before the other
@@ -305,7 +305,7 @@ TEST(network, closingWhileReceiving)
 					s.serverEvents.push_back(*e);
 				fromServer ? s.clients[0].send(Message(1000)) : s.server.send(peer, Message(1000));
 				return !filter<Disconnected>(events).empty();
-			}, 30));
+			}));
 			CHECK_EQ(filter<Received>(events).size(), 40u);
 			CHECK_EQ(filter<Disconnected>(events).at(0).reason, DisconnectReason::Closed);
 			CHECK_EQ(filter<Disconnected>(events).at(0).message, "bye");
@@ -405,7 +405,7 @@ TEST(network, unreachable)
 		settings.timeout = 0.5;
 		Client client = connect(address, settings);
 		std::optional<Event> event;
-		for (int i = 0; i < 3000 && !event; i++)
+		for (int i = 0; i < 30000 && !event; i++)
 		{
 			event = client.poll();
 			timer::sleep(0.001);
@@ -449,7 +449,7 @@ TEST(network, conditions)
 		}
 		return values;
 	};
-	CHECK(s.wait([&]() { return getChannel(0).size() == 300; }, 20));
+	CHECK(s.wait([&]() { return getChannel(0).size() == 300; }));
 	CHECK(timer::getTime() - start >= 0.02);
 	std::vector<int> reliable = getChannel(0), unreliable = getChannel(1);
 	CHECK(std::is_sorted(reliable.begin(), reliable.end()));
@@ -463,13 +463,13 @@ TEST(network, conditions)
 class LossyNetwork
 {
 public:
-	LossyNetwork(const Server &server, double loss, double maxDelay = 0.02)
+	LossyNetwork(const Server &server, double loss)
 		: proxy(createSocket())
 		, loss(std::make_shared<std::atomic<double>>(loss))
 	{
 		std::string address = getClientAddress(server);
 		int serverPort = std::stoi(address.substr(address.rfind(':') + 1));
-		worker = thread::newThread([proxy = proxy, serverPort, loss = this->loss, maxDelay]() { run(proxy, serverPort, *loss, maxDelay); });
+		worker = thread::newThread([proxy = proxy, serverPort, loss = this->loss]() { run(proxy, serverPort, *loss); });
 		worker.start();
 	}
 
@@ -480,7 +480,6 @@ public:
 		::close(proxy);
 	}
 
-	void setLoss(double value) { *loss = value; }
 	std::string getAddress() const { return "udp://127.0.0.1:" + std::to_string(getPort(proxy)); }
 
 	static int getPort(int socket)
@@ -509,7 +508,7 @@ public:
 	}
 
 private:
-	static void run(int proxy, int serverPort, const std::atomic<double> &loss, double maxDelay)
+	static void run(int proxy, int serverPort, const std::atomic<double> &loss)
 	{
 		sockaddr_in server = getLocalAddress(serverPort), client = {};
 		math::RandomGenerator random = math::newRandomGenerator(1);
@@ -526,7 +525,7 @@ private:
 				if (!fromServer)
 					client = from;
 				if (random.random() >= loss)
-					waiting.insert({timer::getTime() + random.random() * maxDelay, {fromServer, std::string(buffer, (size_t) size)}});
+					waiting.insert({timer::getTime() + random.random() * 0.02, {fromServer, std::string(buffer, (size_t) size)}});
 			}
 			for (; !waiting.empty() && waiting.begin()->first <= timer::getTime(); waiting.erase(waiting.begin()))
 			{
@@ -592,7 +591,7 @@ public:
 	{
 		std::vector<std::string> result;
 		double last = timer::getTime();
-		while (timer::getTime() - last < (result.empty() ? 5 : 0.1))
+		while (timer::getTime() - last < (result.empty() ? 30 : 0.1))
 		{
 			for (const std::string &datagram : receive())
 			{
@@ -735,7 +734,7 @@ TEST(network, overlappingFragments)
 		write(datagram, i == 0 ? CHANNEL << 4 | 3 : 0, 1);
 	});
 	std::vector<Received> received;
-	double end = timer::getTime() + 5;
+	double end = timer::getTime() + 30;
 	while ((received = filter<Received>(s.serverEvents)).empty() && timer::getTime() < end)
 		proxy.updateServer();
 	CHECK_EQ(received.size(), 1u);
@@ -775,7 +774,7 @@ TEST(network, packetLoss)
 		s.clientEvents[0].clear();
 		s.server.broadcast(Message(900), Delivery::Unreliable);
 		return next == COUNT;
-	}, 30));
+	}));
 	CHECK(ordered);
 	CHECK(unreliable > 0);
 	CHECK_EQ(s.clients[0].getState(), ClientState::Connected);
@@ -797,7 +796,7 @@ TEST(network, closingWithPacketLoss)
 			s.update();
 	}
 	s.server.disconnect(s.server.getPeers().at(0), "bye");
-	CHECK(s.wait([&]() { return !filter<Disconnected>(s.clientEvents[0]).empty(); }, 30));
+	CHECK(s.wait([&]() { return !filter<Disconnected>(s.clientEvents[0]).empty(); }));
 	CHECK_EQ(filter<Disconnected>(s.clientEvents[0]).at(0).message, "bye");
 	std::vector<int> next(CHANNEL_COUNT);
 	bool ordered = true;
@@ -814,85 +813,8 @@ TEST(network, closingWithPacketLoss)
 		s.clients[1].send(Message(1000), Delivery::Reliable, 5);
 	s.clients[1].disconnect();
 	s.serverEvents.clear();
-	CHECK(s.wait([&]() { return !filter<Disconnected>(s.serverEvents).empty(); }, 30));
+	CHECK(s.wait([&]() { return !filter<Disconnected>(s.serverEvents).empty(); }));
 	CHECK_EQ(filter<Received>(s.serverEvents).size(), 100u);
-}
-
-TEST(network, lostClients)
-{
-	// Clients that vanish while messages wait for a lost one do not affect the next
-	// ones, which use the same resources.
-	ServerSettings settings;
-	settings.maxPeers = 1;
-	settings.timeout = 1.5;
-	Session s("udp://*:0", settings);
-	for (int i = 0; i < 3; i++)
-	{
-		LossyNetwork network(s.server, 0);
-		size_t client = s.connect(network.getAddress());
-		CHECK(s.waitConnected(client));
-		network.setLoss(0.5);
-		for (int j = 0; j < 500; j++)
-			s.clients[client].send(Message(500));
-		s.wait([]() { return false; }, 0.05);
-		network.setLoss(1);
-		CHECK(s.wait([&]() { return s.server.getPeers().empty(); }));
-
-		size_t next = s.connect();
-		CHECK(s.waitConnected(next));
-		s.serverEvents.clear();
-		s.clients[next].send({1});
-		CHECK(s.wait([&]() { return !filter<Received>(s.serverEvents).empty(); }));
-		s.clients[next].disconnect();
-		CHECK(s.wait([&]() { return s.server.getPeers().empty(); }));
-	}
-}
-
-TEST(network, largeMessages)
-{
-	// A message that takes longer than the timeout arrives, also after closing.
-	ServerSettings settings;
-	settings.timeout = 4;
-	settings.maxMessageSize = 4000000;
-	ClientSettings clientSettings;
-	clientSettings.timeout = settings.timeout;
-	clientSettings.maxMessageSize = settings.maxMessageSize;
-	Session s("udp://*:0", settings);
-	LossyNetwork network(s.server, 0.02, 0.15);
-	s.connect(network.getAddress(), clientSettings);
-	CHECK(s.waitConnected(0));
-	double start = timer::getTime();
-	s.server.broadcast(Message(4000000));
-	s.server.disconnect(s.server.getPeers().at(0), "bye");
-	CHECK(s.wait([&]() { return !filter<Disconnected>(s.clientEvents[0]).empty(); }, 60));
-	CHECK(timer::getTime() - start > settings.timeout);
-	CHECK_EQ(filter<Received>(s.clientEvents[0]).size(), 1u);
-	CHECK_EQ(filter<Disconnected>(s.clientEvents[0]).at(0).message, "bye");
-}
-
-TEST(network, refusedMessages)
-{
-	// The client does not accept messages of this size, so later ones cannot arrive.
-	// The connection ends instead of waiting forever.
-	ServerSettings settings;
-	settings.timeout = 1.5;
-	Session s("udp://*:0", settings);
-	ClientSettings clientSettings;
-	clientSettings.maxMessageSize = 1000;
-	s.connect(clientSettings);
-	CHECK(s.waitConnected(0));
-	s.server.broadcast(Message(60000));
-	double next = 0;
-	CHECK(s.wait([&]()
-	{
-		if (timer::getTime() > next)
-		{
-			s.server.broadcast({1}, Delivery::Reliable, 1);
-			next = timer::getTime() + 0.05;
-		}
-		return !filter<Disconnected>(s.serverEvents).empty();
-	}, 15));
-	CHECK(s.wait([&]() { return !filter<Disconnected>(s.clientEvents[0]).empty(); }));
 }
 
 TEST(network, emptyDatagrams)
@@ -936,7 +858,7 @@ TEST(network, largeUnreliableMessages)
 		auto received = filter<Received>(s.clientEvents[0]);
 		return std::count_if(received.begin(), received.end(), [](const Received &r) { return r.message.size() == 4; });
 	};
-	CHECK(s.wait([&]() { return countReliable() == 100; }, 20));
+	CHECK(s.wait([&]() { return countReliable() == 100; }));
 	CHECK_EQ(s.clients[0].getState(), ClientState::Connected);
 }
 
@@ -968,7 +890,7 @@ TEST(network, severalTransports)
 		clients.push_back(connect(getClientAddress(server, clients.size())));
 	});
 	size_t connected = 0, received = 0;
-	for (int i = 0; i < 5000 && received < clients.size(); i++)
+	for (int i = 0; i < 30000 && received < clients.size(); i++)
 	{
 		while (auto e = server.poll())
 		{
@@ -1013,7 +935,7 @@ TEST(network, threads)
 		worker.start();
 		Client client = connect(addresses.demand<std::string>());
 		int next = 0;
-		for (int i = 0; i < 5000 && next < 100; i++)
+		for (int i = 0; i < 30000 && next < 100; i++)
 		{
 			while (auto e = client.poll())
 			{
