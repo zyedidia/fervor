@@ -9,6 +9,13 @@ endif()
 
 project(fervor VERSION 0.1.0 LANGUAGES C CXX)
 
+# The default above has no effect in a game that includes the engine after its own
+# project command.
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT CMAKE_OSX_SYSROOT)
+	execute_process(COMMAND xcrun --sdk macosx --show-sdk-path
+		OUTPUT_VARIABLE CMAKE_OSX_SYSROOT OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
 if(APPLE)
 	enable_language(OBJC OBJCXX)
 	include(CheckSourceCompiles)
