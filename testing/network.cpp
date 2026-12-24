@@ -296,6 +296,7 @@ TEST(network, closingWhileReceiving)
 			for (int i = 0; i < 40; i++)
 				fromServer ? s.server.send(peer, Message(60000)) : s.clients[0].send(Message(60000));
 			fromServer ? s.server.disconnect(peer, "bye") : s.clients[0].disconnect("bye");
+			// ENet sends slowly for several seconds if the times between updates vary.
 			CHECK(s.wait([&]()
 			{
 				// The side that disconnects is always updated right before the other
@@ -304,7 +305,7 @@ TEST(network, closingWhileReceiving)
 					s.serverEvents.push_back(*e);
 				fromServer ? s.clients[0].send(Message(1000)) : s.server.send(peer, Message(1000));
 				return !filter<Disconnected>(events).empty();
-			}));
+			}, 30));
 			CHECK_EQ(filter<Received>(events).size(), 40u);
 			CHECK_EQ(filter<Disconnected>(events).at(0).reason, DisconnectReason::Closed);
 			CHECK_EQ(filter<Disconnected>(events).at(0).message, "bye");
