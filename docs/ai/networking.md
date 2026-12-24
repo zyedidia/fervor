@@ -10,7 +10,7 @@ alone, because the kind of connection only depends on an address.
 | `udp://host:port` | Dedicated servers, local networks | Desktop | Desktop |
 | `ws://host:port/path` | Browsers | Desktop | Everywhere |
 | `wss://host/path` | Browsers on encrypted pages | No | Web |
-| `steam://id:port` | Players who host over Steam | With the SDK | With the SDK |
+| `steam://id:port` | Players who host over Steam | With its library | With its library |
 
 A server can listen at several addresses at once, which is how web and desktop
 players play together. Browsers cannot reach players on Steam, so this needs a
@@ -82,10 +82,9 @@ so a new transport should be added there.
   encryption themselves. Pages with `https://` can only use `wss://`, for which
   a reverse proxy has to accept the encrypted connections.
 - **Steam** uses `ISteamNetworkingSockets`, which hides the addresses of players
-  and gets through routers. `steam_sockets.cpp` also works with Valve's open
-  source GameNetworkingSockets library, which can test it without Steam. Steam can
-  report events in any thread, so they are stored until the next update. By
-  default Steam sends at most 256 KB per second to each player.
+  and gets through routers. Steam can report events in any thread, so they are
+  stored until the next update. By default Steam sends at most 256 KB per second
+  to each player.
 
 ### Limits of UDP
 

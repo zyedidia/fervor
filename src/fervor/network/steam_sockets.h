@@ -1,9 +1,7 @@
 #pragma once
 
 #include "network.h"
-
-#include <steam/isteamnetworkingsockets.h>
-#include <steam/isteamnetworkingutils.h>
+#include "../steam_api.h"
 
 #include <map>
 
@@ -12,19 +10,15 @@ namespace fervor
 namespace network
 {
 
-// Uses Valve's networking interface, which is the same in the Steamworks SDK and
-// the open source GameNetworkingSockets library.
+// Uses the networking interface of Steam, which has to be started.
 class SteamSockets : public Transport
 {
 public:
-	using Options = std::vector<SteamNetworkingConfigValue_t>;
-
-	SteamSockets(ISteamNetworkingSockets *sockets, ISteamNetworkingUtils *utils, const TransportSettings &settings);
+	SteamSockets(const steam::Api &api, const TransportSettings &settings);
 	~SteamSockets();
 
-	// The function creates a socket with the options.
-	void listen(const std::string &address, const std::function<HSteamListenSocket(const Options &)> &create);
-	void connect(const std::function<HSteamNetConnection(const Options &)> &create);
+	void listen(const std::string &address, int port);
+	void connect(uint64_t steamId, int port);
 
 	void update(Handler &handler) override;
 	void send(ConnectionId connection, const void *data, size_t size, Delivery delivery, int channel) override;
@@ -46,22 +40,23 @@ private:
 	// Events are only stored when they happen, because that can be in any thread.
 	struct Inbox;
 
-	Options getOptions() const;
-	static void onStatusChanged(SteamNetConnectionStatusChangedCallback_t *event);
-	void handleStatus(const SteamNetConnectionStatusChangedCallback_t &event);
-	void add(HSteamNetConnection connection);
-	static void open(Connection &connection, const SteamNetConnectionInfo_t &info);
+	std::vector<steam::ConfigValue> getOptions() const;
+	static void onStatusChanged(steam::StatusChanged *event);
+	void handleStatus(const steam::StatusChanged &event);
+	void add(uint32_t connection);
+	static void open(Connection &connection, const steam::ConnectionInfo &info);
 
-	ISteamNetworkingSockets *sockets;
-	ISteamNetworkingUtils *utils;
+	const steam::Api &api;
+	steam::Sockets *sockets;
+	steam::NetworkUtils *utils;
 	TransportSettings settings;
 	std::string address;
 	std::shared_ptr<Inbox> inbox;
-	HSteamListenSocket listenSocket = k_HSteamListenSocket_Invalid;
-	HSteamNetPollGroup pollGroup = k_HSteamNetPollGroup_Invalid;
-	int64 inboxId = 0;
+	uint32_t listenSocket = 0;
+	uint32_t pollGroup = 0;
+	int64_t inboxId = 0;
 	double lastClosed = -1;
-	std::map<HSteamNetConnection, Connection> connections;
+	std::map<uint32_t, Connection> connections;
 };
 
 }

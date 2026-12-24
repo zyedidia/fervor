@@ -18,10 +18,27 @@ and `fervor_add_game`.
 
 ## Steam
 
-The Steamworks SDK can only be downloaded by Steam partners. Set
-`FERVOR_STEAMWORKS_DIR` to its `sdk` directory to build the engine with it. The
-library of Steam is then a part of the package. During development, a file named
-`steam_appid.txt` with the ID of the game has to be in the working directory.
+The engine loads the library of the Steamworks SDK when the game first uses Steam
+or networking. Building the engine does not need the SDK, which only Steam
+partners can download. Games add the library from `redistributable_bin`, next to
+the engine library or the executable:
+
+| Platform | Library |
+| --- | --- |
+| Linux | `linux64/libsteam_api.so`, `linuxarm64/libsteam_api.so` |
+| Windows | `win64/steam_api64.dll` |
+| macOS | `osx/libsteam_api.dylib` |
+
+`FERVOR_STEAMWORKS_DIR` can be set to the `sdk` directory. The library is then
+copied next to the engine and is a part of the package. During development, a
+file named `steam_appid.txt` with the ID of the game has to be in the working
+directory.
+
+`src/fervor/steam_api.h` declares the functions and structs that the engine uses.
+The names of the interfaces in `steam_api.cpp` contain their versions, so a
+library with other versions is not supported. They match version 1.65 of the SDK.
+To update them, compare the declarations with `steam_api_flat.h` and
+`steamnetworkingtypes.h`.
 
 ## Web
 

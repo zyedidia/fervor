@@ -3,7 +3,7 @@ fervor_add_game(fervor_tests SOURCES ${TEST_SOURCES} ASSETS assets CONSOLE)
 
 # Every module is a separate test so that they can run in parallel.
 set(TEST_GROUPS core math data filesystem image font sound audio audio3d video system
-	timer thread event input window physics physics3d graphics network)
+	timer thread event input window physics physics3d graphics network steam)
 foreach(GROUP ${TEST_GROUPS})
 	add_test(NAME ${GROUP} COMMAND fervor_tests ${GROUP})
 	set_tests_properties(${GROUP} PROPERTIES TIMEOUT 300)

@@ -7,8 +7,9 @@ namespace fervor
 namespace steam
 {
 
-// Returns whether the engine was built with the Steamworks SDK. The other
-// functions throw otherwise.
+// Returns whether the library of the Steamworks SDK is next to the engine or the
+// game, and has a supported version. start, getUserId and getUserName throw
+// otherwise.
 FERVOR_API bool isSupported();
 // Connects to the Steam client of the player, which makes steam:// addresses
 // available. Returns false if Steam is not running or does not know the game.

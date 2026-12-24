@@ -193,7 +193,7 @@ FERVOR_API Server newServer(const ServerSettings &settings = {});
 //   udp://host:port     a server on another computer, not available on the web
 //   ws://host:port/path a WebSocket
 //   wss://host/path     an encrypted WebSocket, only available on the web
-//   steam://id:port     a player on Steam, if the engine was built with it
+//   steam://id:port     a player on Steam, if steam::isSupported
 //
 // Servers listen at the same kinds of addresses, but only at memory:// on the
 // web. They use * as the host to accept connections from everywhere, and
