@@ -18,6 +18,7 @@
 #include "physics.h"
 #include "physics3d.h"
 #include "sensor.h"
+#include "sessions.h"
 #include "sound.h"
 #include "steam.h"
 #include "system.h"

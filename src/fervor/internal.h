@@ -162,6 +162,18 @@ void stop();
 
 }
 
+namespace sessions
+{
+
+// Handles an event of Steam, whose data depends on the type.
+void handleCallback(int type, const void *data);
+// Handles the result of a function of Steam. The data is null if it failed.
+void handleResult(uint64_t call, const void *data);
+void update();
+void stop();
+
+}
+
 namespace thread
 {
 

@@ -34,6 +34,9 @@ copied next to the engine and is a part of the package. During development, a
 file named `steam_appid.txt` with the ID of the game has to be in the working
 directory.
 
+`fervor::steam` has the functions that only exist on Steam, such as achievements,
+stats and the overlay. `fervor::sessions` has lobbies and invitations.
+
 `src/fervor/steam_api.h` declares the functions and structs that the engine uses.
 The names of the interfaces in `steam_api.cpp` contain their versions, so a
 library with other versions is not supported. They match version 1.65 of the SDK.

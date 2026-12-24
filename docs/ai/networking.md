@@ -139,11 +139,22 @@ between. SIGINT and SIGTERM quit like closing a window. `Config::args` is set in
 ## Sessions
 
 Finding and inviting players is separate from sending messages, because services
-differ the most there. It has no implementation. The design is an interface with
-functions to create, list and join a session, invite a friend, and store a few
-values that others can see. Joining results in an address for `connect`, so the
-rest of a game does not depend on the service. With Steam these are lobbies, and
-the address is that of the owner.
+differ the most there. `fervor::sessions` has functions to create, list and join
+a session, invite a friend, and store a few values that others can see.
+`sessions::getAddress` returns an address for `connect`, so the rest of a game
+does not depend on the service.
+
+`src/fervor/sessions.cpp` implements this with the lobbies of Steam, where the
+address is that of the owner. When the owner leaves, Steam chooses another
+player. The game gets a `HostChanged` event, and can start a new server or leave.
+
+Results and events of Steam arrive in `steam::update`, which the main loop calls.
+They are stored until the game calls `sessions::poll`. Only one request to create
+or join is sent at a time. If the game replaces it, the lobby it entered is left
+again before the next request is sent.
+
+`testing/steam` has a library that takes the place of Steam, with which the
+`steam_stub` test controls the results and events.
 
 Synchronizing the state of games is also separate. It would use only the public
 functions of `Server` and `Client`.
