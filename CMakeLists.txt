@@ -1,11 +1,23 @@
 cmake_minimum_required(VERSION 3.25)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET 12.0 CACHE STRING "Minimum version of macOS")
+# Without an SDK, the compiler of Apple prefers headers in /usr/local/include to
+# those of the dependencies.
+if(CMAKE_HOST_APPLE AND NOT CMAKE_SYSTEM_NAME AND NOT CMAKE_TOOLCHAIN_FILE AND NOT DEFINED ENV{SDKROOT})
+	set(CMAKE_OSX_SYSROOT macosx CACHE STRING "The macOS SDK")
+endif()
 
 project(fervor VERSION 0.1.0 LANGUAGES C CXX)
 
 if(APPLE)
 	enable_language(OBJC OBJCXX)
+	include(CheckSourceCompiles)
+	check_source_compiles(OBJCXX "#include <Metal/Metal.h>
+		int main() { return (int) MTLLanguageVersion3_1; }" FERVOR_HAS_METAL_3_1)
+	if(NOT FERVOR_HAS_METAL_3_1)
+		unset(FERVOR_HAS_METAL_3_1 CACHE)
+		message(FATAL_ERROR "The macOS 14 SDK or iOS 17 SDK is required. Update Xcode or its command line tools.")
+	endif()
 endif()
 
 include(GNUInstallDirs)

@@ -8,7 +8,8 @@
 | Web | WebGL 2 | `libfervor.a` with its dependencies |
 
 The macOS build needs macOS 12, like LOVE. The Objective-C code of LOVE is
-compiled with automatic reference counting.
+compiled with automatic reference counting. Building needs the macOS 14 SDK or
+newer, which does not change the versions of macOS that games run on.
 
 OpenAL Soft is a separate shared library because of its LGPL license.
 
